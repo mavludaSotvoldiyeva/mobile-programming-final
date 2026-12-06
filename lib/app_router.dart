@@ -1,0 +1,669 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+
+import 'models/expense.dart';
+import 'models/group.dart';
+import 'models/repayment.dart';
+import 'models/roommate.dart';
+import 'ui/screens/about_and_guide_screen.dart';
+import 'ui/screens/balances_overview_screen.dart';
+import 'ui/screens/create_group_screen.dart';
+import 'ui/screens/edit_group_screen.dart';
+import 'ui/screens/expense_list_screen.dart';
+import 'ui/screens/group_dashboard_screen.dart';
+import 'ui/screens/members_list_screen.dart';
+import 'ui/screens/my_groups_list_screen.dart';
+import 'ui/screens/welcome_splash_screen.dart';
+
+/// In-memory demo store used by the router before persistent providers
+/// are wired in.
+final ValueNotifier<List<Group>> _demoGroupsNotifier =
+    ValueNotifier<List<Group>>([
+  Group(
+    id: 'chilonzor-flat-42',
+    name: 'Chilonzor Student Flat #42',
+    flatNumber: 'Flat 42',
+    description: 'Shared 4-roommate apartment near Chilonzor metro',
+    monthlyBudgetUzs: 4000000,
+    memberCount: 4,
+    totalSpentUzs: 320000,
+    createdAt: DateTime(2026, 11, 1),
+  ),
+]);
+
+final List<Roommate> _demoRoommates = [
+  const Roommate(
+    id: 'member-1',
+    groupId: 'chilonzor-flat-42',
+    name: 'Komil',
+    telegramUsername: 'komil_q',
+    roomNote: 'Room A',
+  ),
+  const Roommate(
+    id: 'member-2',
+    groupId: 'chilonzor-flat-42',
+    name: 'Mavluda',
+    telegramUsername: 'mavluda_s',
+    roomNote: 'Room B',
+  ),
+  const Roommate(
+    id: 'member-3',
+    groupId: 'chilonzor-flat-42',
+    name: 'Nurlan',
+    telegramUsername: 'nurlan_m',
+    roomNote: 'Room C',
+  ),
+  const Roommate(
+    id: 'member-4',
+    groupId: 'chilonzor-flat-42',
+    name: 'Dilnavoz',
+    telegramUsername: 'dilnavoz_s',
+    roomNote: 'Room D',
+  ),
+];
+
+final List<Expense> _demoExpenses = [
+  Expense(
+    id: 'exp-1',
+    groupId: 'chilonzor-flat-42',
+    title: 'Weekly Bazaar Groceries',
+    amountUzs: 200000,
+    category: ExpenseCategory.groceries,
+    paidBy: 'member-1',
+    sharedWith: const ['member-1', 'member-2', 'member-3', 'member-4'],
+    createdAt: DateTime(2026, 11, 20),
+  ),
+  Expense(
+    id: 'exp-2',
+    groupId: 'chilonzor-flat-42',
+    title: 'Uztelecom Fiber Internet',
+    amountUzs: 120000,
+    category: ExpenseCategory.internet,
+    paidBy: 'member-2',
+    sharedWith: const ['member-1', 'member-2', 'member-3', 'member-4'],
+    createdAt: DateTime(2026, 11, 18),
+  ),
+];
+
+const List<BalanceSummary> _demoBalances = [
+  BalanceSummary(
+    groupId: 'chilonzor-flat-42',
+    memberId: 'member-1',
+    memberName: 'Komil',
+    totalPaidUzs: 200000,
+    totalShareUzs: 80000,
+  ),
+  BalanceSummary(
+    groupId: 'chilonzor-flat-42',
+    memberId: 'member-2',
+    memberName: 'Mavluda',
+    totalPaidUzs: 120000,
+    totalShareUzs: 80000,
+  ),
+  BalanceSummary(
+    groupId: 'chilonzor-flat-42',
+    memberId: 'member-3',
+    memberName: 'Nurlan',
+    totalPaidUzs: 0,
+    totalShareUzs: 80000,
+  ),
+  BalanceSummary(
+    groupId: 'chilonzor-flat-42',
+    memberId: 'member-4',
+    memberName: 'Dilnavoz',
+    totalPaidUzs: 0,
+    totalShareUzs: 80000,
+  ),
+];
+
+Group? _findGroup(List<Group> groups, String groupId) {
+  for (final group in groups) {
+    if (group.id == groupId) return group;
+  }
+  return null;
+}
+
+/// Application-wide GoRouter instance covering all 35 named routes.
+final GoRouter appRouter = createAppRouter();
+
+/// Builds the GoRouter configuration with all 35 named routes and parameters.
+GoRouter createAppRouter({
+  String initialLocation = WelcomeSplashScreen.routePath,
+}) {
+  return GoRouter(
+    initialLocation: initialLocation,
+    routes: [
+      GoRoute(
+        path: WelcomeSplashScreen.routePath,
+        name: 'welcome',
+        builder: (context, state) => const WelcomeSplashScreen(),
+      ),
+      GoRoute(
+        path: MyGroupsListScreen.routePath,
+        name: 'groups',
+        builder: (context, state) => ValueListenableBuilder<List<Group>>(
+          valueListenable: _demoGroupsNotifier,
+          builder: (context, groups, _) => MyGroupsListScreen(
+            groups: groups,
+            onCreateGroup: () => context.go('/groups/create'),
+            onGroupTap: (group) => context.go('/groups/${group.id}'),
+            onOpenArchived: () => context.go('/groups/archived'),
+          ),
+        ),
+        routes: [
+          GoRoute(
+            path: 'create',
+            name: 'create-group',
+            builder: (context, state) => CreateGroupScreen(
+              onGroupCreated: (newGroup) {
+                _demoGroupsNotifier.value = [
+                  ..._demoGroupsNotifier.value,
+                  newGroup,
+                ];
+              },
+            ),
+          ),
+          GoRoute(
+            path: 'archived',
+            name: 'archived-groups',
+            builder: (context, state) => const _RoutePlaceholderScreen(
+              title: 'Archived Groups',
+              routeLabel: '/groups/archived',
+            ),
+          ),
+          GoRoute(
+            path: ':groupId',
+            name: 'group-dashboard',
+            builder: (context, state) {
+              final groupId = state.pathParameters['groupId']!;
+              return ValueListenableBuilder<List<Group>>(
+                valueListenable: _demoGroupsNotifier,
+                builder: (context, groups, _) {
+                  final group = _findGroup(groups, groupId);
+                  final groupExpenses = _demoExpenses
+                      .where((e) => e.groupId == groupId)
+                      .toList();
+                  return GroupDashboardScreen(
+                    groupId: groupId,
+                    group: group,
+                    userNetBalanceUzs: groupId == 'chilonzor-flat-42' ? 120000 : 0,
+                    recentExpenses: groupExpenses,
+                  );
+                },
+              );
+            },
+            routes: [
+              GoRoute(
+                path: 'edit',
+                name: 'edit-group',
+                builder: (context, state) {
+                  final groupId = state.pathParameters['groupId']!;
+                  final group = _findGroup(_demoGroupsNotifier.value, groupId);
+                  return EditGroupScreen(
+                    groupId: groupId,
+                    initialGroup: group,
+                    onGroupUpdated: (updatedGroup) {
+                      final existing = _demoGroupsNotifier.value;
+                      final index =
+                          existing.indexWhere((g) => g.id == updatedGroup.id);
+                      if (index == -1) {
+                        _demoGroupsNotifier.value = [...existing, updatedGroup];
+                      } else {
+                        final copy = [...existing];
+                        copy[index] = updatedGroup;
+                        _demoGroupsNotifier.value = copy;
+                      }
+                    },
+                  );
+                },
+              ),
+              GoRoute(
+                path: 'activity',
+                name: 'group-activity',
+                builder: (context, state) {
+                  final groupId = state.pathParameters['groupId']!;
+                  return _RoutePlaceholderScreen(
+                    title: 'Group Activity Log',
+                    routeLabel: '/groups/$groupId/activity',
+                    groupId: groupId,
+                  );
+                },
+              ),
+              GoRoute(
+                path: 'expenses',
+                name: 'expenses',
+                builder: (context, state) {
+                  final groupId = state.pathParameters['groupId']!;
+                  return ExpenseListScreen(
+                    groupId: groupId,
+                    expenses: _demoExpenses,
+                    onAddExpense: () =>
+                        context.go('/groups/$groupId/expenses/add'),
+                    onExpenseTap: (expense) => context.go(
+                      '/groups/$groupId/expenses/${expense.id}',
+                    ),
+                  );
+                },
+                routes: [
+                  GoRoute(
+                    path: 'add',
+                    name: 'add-expense',
+                    builder: (context, state) {
+                      final groupId = state.pathParameters['groupId']!;
+                      return _RoutePlaceholderScreen(
+                        title: 'Add Expense',
+                        routeLabel: '/groups/$groupId/expenses/add',
+                        groupId: groupId,
+                      );
+                    },
+                  ),
+                  GoRoute(
+                    path: 'search',
+                    name: 'expense-search',
+                    builder: (context, state) {
+                      final groupId = state.pathParameters['groupId']!;
+                      return _RoutePlaceholderScreen(
+                        title: 'Search Expenses',
+                        routeLabel: '/groups/$groupId/expenses/search',
+                        groupId: groupId,
+                      );
+                    },
+                  ),
+                  GoRoute(
+                    path: ':expenseId',
+                    name: 'expense-detail',
+                    builder: (context, state) {
+                      final groupId = state.pathParameters['groupId']!;
+                      final expenseId = state.pathParameters['expenseId']!;
+                      return _RoutePlaceholderScreen(
+                        title: 'Expense Detail',
+                        routeLabel: '/groups/$groupId/expenses/$expenseId',
+                        groupId: groupId,
+                        itemId: expenseId,
+                      );
+                    },
+                    routes: [
+                      GoRoute(
+                        path: 'edit',
+                        name: 'edit-expense',
+                        builder: (context, state) {
+                          final groupId = state.pathParameters['groupId']!;
+                          final expenseId = state.pathParameters['expenseId']!;
+                          return _RoutePlaceholderScreen(
+                            title: 'Edit Expense',
+                            routeLabel:
+                                '/groups/$groupId/expenses/$expenseId/edit',
+                            groupId: groupId,
+                            itemId: expenseId,
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              GoRoute(
+                path: 'categories',
+                name: 'expense-categories',
+                builder: (context, state) {
+                  final groupId = state.pathParameters['groupId']!;
+                  return _RoutePlaceholderScreen(
+                    title: 'Expense Categories',
+                    routeLabel: '/groups/$groupId/categories',
+                    groupId: groupId,
+                  );
+                },
+              ),
+              GoRoute(
+                path: 'budget',
+                name: 'monthly-budget',
+                builder: (context, state) {
+                  final groupId = state.pathParameters['groupId']!;
+                  return _RoutePlaceholderScreen(
+                    title: 'Monthly Budget',
+                    routeLabel: '/groups/$groupId/budget',
+                    groupId: groupId,
+                  );
+                },
+              ),
+              GoRoute(
+                path: 'balances',
+                name: 'balances',
+                builder: (context, state) {
+                  final groupId = state.pathParameters['groupId']!;
+                  return BalancesOverviewScreen(
+                    groupId: groupId,
+                    balances: _demoBalances,
+                    onMemberTap: (memberId) =>
+                        context.go('/groups/$groupId/balances/$memberId'),
+                  );
+                },
+                routes: [
+                  GoRoute(
+                    path: ':memberId',
+                    name: 'member-balance-ledger',
+                    builder: (context, state) {
+                      final groupId = state.pathParameters['groupId']!;
+                      final memberId = state.pathParameters['memberId']!;
+                      return _RoutePlaceholderScreen(
+                        title: 'Member Balance Ledger',
+                        routeLabel: '/groups/$groupId/balances/$memberId',
+                        groupId: groupId,
+                        itemId: memberId,
+                      );
+                    },
+                  ),
+                ],
+              ),
+              GoRoute(
+                path: 'settle-up',
+                name: 'settle-up',
+                builder: (context, state) {
+                  final groupId = state.pathParameters['groupId']!;
+                  return _RoutePlaceholderScreen(
+                    title: 'Settle Up',
+                    routeLabel: '/groups/$groupId/settle-up',
+                    groupId: groupId,
+                  );
+                },
+                routes: [
+                  GoRoute(
+                    path: 'record',
+                    name: 'record-repayment',
+                    builder: (context, state) {
+                      final groupId = state.pathParameters['groupId']!;
+                      return _RoutePlaceholderScreen(
+                        title: 'Record Repayment',
+                        routeLabel: '/groups/$groupId/settle-up/record',
+                        groupId: groupId,
+                      );
+                    },
+                  ),
+                  GoRoute(
+                    path: 'export',
+                    name: 'export-settlement',
+                    builder: (context, state) {
+                      final groupId = state.pathParameters['groupId']!;
+                      return _RoutePlaceholderScreen(
+                        title: 'Export Settlement',
+                        routeLabel: '/groups/$groupId/settle-up/export',
+                        groupId: groupId,
+                      );
+                    },
+                  ),
+                ],
+              ),
+              GoRoute(
+                path: 'repayments',
+                name: 'repayments',
+                builder: (context, state) {
+                  final groupId = state.pathParameters['groupId']!;
+                  return _RoutePlaceholderScreen(
+                    title: 'Repayment History',
+                    routeLabel: '/groups/$groupId/repayments',
+                    groupId: groupId,
+                  );
+                },
+                routes: [
+                  GoRoute(
+                    path: ':repaymentId',
+                    name: 'repayment-detail',
+                    builder: (context, state) {
+                      final groupId = state.pathParameters['groupId']!;
+                      final repaymentId = state.pathParameters['repaymentId']!;
+                      return _RoutePlaceholderScreen(
+                        title: 'Repayment Detail',
+                        routeLabel: '/groups/$groupId/repayments/$repaymentId',
+                        groupId: groupId,
+                        itemId: repaymentId,
+                      );
+                    },
+                  ),
+                ],
+              ),
+              GoRoute(
+                path: 'members',
+                name: 'members',
+                builder: (context, state) {
+                  final groupId = state.pathParameters['groupId']!;
+                  final groupRoommates = _demoRoommates
+                      .where((r) => r.groupId == groupId)
+                      .toList();
+                  return MembersListScreen(
+                    groupId: groupId,
+                    roommates: groupRoommates,
+                    onAddMember: () =>
+                        context.go('/groups/$groupId/members/add'),
+                    onRoommateTap: (roommate) =>
+                        context.go('/groups/$groupId/members/${roommate.id}'),
+                  );
+                },
+                routes: [
+                  GoRoute(
+                    path: 'add',
+                    name: 'add-member',
+                    builder: (context, state) {
+                      final groupId = state.pathParameters['groupId']!;
+                      return _RoutePlaceholderScreen(
+                        title: 'Add Roommate',
+                        routeLabel: '/groups/$groupId/members/add',
+                        groupId: groupId,
+                      );
+                    },
+                  ),
+                  GoRoute(
+                    path: ':memberId',
+                    name: 'member-profile',
+                    builder: (context, state) {
+                      final groupId = state.pathParameters['groupId']!;
+                      final memberId = state.pathParameters['memberId']!;
+                      return _RoutePlaceholderScreen(
+                        title: 'Roommate Profile',
+                        routeLabel: '/groups/$groupId/members/$memberId',
+                        groupId: groupId,
+                        itemId: memberId,
+                      );
+                    },
+                    routes: [
+                      GoRoute(
+                        path: 'edit',
+                        name: 'edit-member',
+                        builder: (context, state) {
+                          final groupId = state.pathParameters['groupId']!;
+                          final memberId = state.pathParameters['memberId']!;
+                          return _RoutePlaceholderScreen(
+                            title: 'Edit Roommate',
+                            routeLabel:
+                                '/groups/$groupId/members/$memberId/edit',
+                            groupId: groupId,
+                            itemId: memberId,
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              GoRoute(
+                path: 'templates',
+                name: 'expense-templates',
+                builder: (context, state) {
+                  final groupId = state.pathParameters['groupId']!;
+                  return _RoutePlaceholderScreen(
+                    title: 'Expense Templates',
+                    routeLabel: '/groups/$groupId/templates',
+                    groupId: groupId,
+                  );
+                },
+              ),
+              GoRoute(
+                path: 'ai',
+                name: 'ai-hub',
+                builder: (context, state) {
+                  final groupId = state.pathParameters['groupId']!;
+                  return _RoutePlaceholderScreen(
+                    title: 'AI Assistant Hub',
+                    routeLabel: '/groups/$groupId/ai',
+                    groupId: groupId,
+                  );
+                },
+                routes: [
+                  GoRoute(
+                    path: 'parser',
+                    name: 'ai-parser',
+                    builder: (context, state) {
+                      final groupId = state.pathParameters['groupId']!;
+                      return _RoutePlaceholderScreen(
+                        title: 'AI Telegram Parser',
+                        routeLabel: '/groups/$groupId/ai/parser',
+                        groupId: groupId,
+                      );
+                    },
+                  ),
+                  GoRoute(
+                    path: 'advisor',
+                    name: 'ai-advisor',
+                    builder: (context, state) {
+                      final groupId = state.pathParameters['groupId']!;
+                      return _RoutePlaceholderScreen(
+                        title: 'AI Budget Advisor',
+                        routeLabel: '/groups/$groupId/ai/advisor',
+                        groupId: groupId,
+                      );
+                    },
+                  ),
+                  GoRoute(
+                    path: 'saved',
+                    name: 'ai-saved-insights',
+                    builder: (context, state) {
+                      final groupId = state.pathParameters['groupId']!;
+                      return _RoutePlaceholderScreen(
+                        title: 'Saved AI Insights',
+                        routeLabel: '/groups/$groupId/ai/saved',
+                        groupId: groupId,
+                      );
+                    },
+                  ),
+                ],
+              ),
+              GoRoute(
+                path: 'checklist',
+                name: 'shopping-checklist',
+                builder: (context, state) {
+                  final groupId = state.pathParameters['groupId']!;
+                  return _RoutePlaceholderScreen(
+                    title: 'Shopping Checklist',
+                    routeLabel: '/groups/$groupId/checklist',
+                    groupId: groupId,
+                  );
+                },
+              ),
+            ],
+          ),
+        ],
+      ),
+      GoRoute(
+        path: '/currency-rates',
+        name: 'currency-rates',
+        builder: (context, state) => const _RoutePlaceholderScreen(
+          title: 'Live UZS Currency Rates',
+          routeLabel: '/currency-rates',
+        ),
+      ),
+      GoRoute(
+        path: '/currency-converter',
+        name: 'currency-converter',
+        builder: (context, state) => const _RoutePlaceholderScreen(
+          title: 'Currency Converter',
+          routeLabel: '/currency-converter',
+        ),
+      ),
+      GoRoute(
+        path: '/settings',
+        name: 'settings',
+        builder: (context, state) => const _RoutePlaceholderScreen(
+          title: 'App Settings',
+          routeLabel: '/settings',
+        ),
+      ),
+      GoRoute(
+        path: AboutAndGuideScreen.routePath,
+        name: 'about',
+        builder: (context, state) => const AboutAndGuideScreen(),
+      ),
+    ],
+  );
+}
+
+class _RoutePlaceholderScreen extends StatelessWidget {
+  final String title;
+  final String routeLabel;
+  final String? groupId;
+  final String? itemId;
+
+  const _RoutePlaceholderScreen({
+    required this.title,
+    required this.routeLabel,
+    this.groupId,
+    this.itemId,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(title),
+        centerTitle: true,
+      ),
+      body: SafeArea(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.construction_outlined,
+                  size: 64,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  title,
+                  style: Theme.of(context).textTheme.titleLarge,
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Route: $routeLabel',
+                  style: Theme.of(context).textTheme.bodyMedium,
+                  textAlign: TextAlign.center,
+                ),
+                if (groupId != null) ...[
+                  const SizedBox(height: 4),
+                  Text('Group ID: $groupId'),
+                ],
+                if (itemId != null) ...[
+                  const SizedBox(height: 4),
+                  Text('Item ID: $itemId'),
+                ],
+                const SizedBox(height: 20),
+                OutlinedButton.icon(
+                  onPressed: () {
+                    if (context.canPop()) {
+                      context.pop();
+                    } else {
+                      context.go('/groups');
+                    }
+                  },
+                  icon: const Icon(Icons.arrow_back),
+                  label: const Text('Back'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
