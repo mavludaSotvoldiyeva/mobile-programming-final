@@ -6,17 +6,18 @@ import 'models/group.dart';
 import 'models/repayment.dart';
 import 'models/roommate.dart';
 import 'ui/screens/about_and_guide_screen.dart';
+import 'ui/screens/add_expense_screen.dart';
 import 'ui/screens/balances_overview_screen.dart';
 import 'ui/screens/create_group_screen.dart';
+import 'ui/screens/edit_expense_screen.dart';
 import 'ui/screens/edit_group_screen.dart';
+import 'ui/screens/expense_detail_screen.dart';
 import 'ui/screens/expense_list_screen.dart';
 import 'ui/screens/group_dashboard_screen.dart';
 import 'ui/screens/members_list_screen.dart';
 import 'ui/screens/my_groups_list_screen.dart';
 import 'ui/screens/welcome_splash_screen.dart';
 
-/// In-memory demo store used by the router before persistent providers
-/// are wired in.
 final ValueNotifier<List<Group>> _demoGroupsNotifier =
     ValueNotifier<List<Group>>([
   Group(
@@ -62,7 +63,8 @@ final List<Roommate> _demoRoommates = [
   ),
 ];
 
-final List<Expense> _demoExpenses = [
+final ValueNotifier<List<Expense>> _demoExpensesNotifier =
+    ValueNotifier<List<Expense>>([
   Expense(
     id: 'exp-1',
     groupId: 'chilonzor-flat-42',
@@ -83,7 +85,7 @@ final List<Expense> _demoExpenses = [
     sharedWith: const ['member-1', 'member-2', 'member-3', 'member-4'],
     createdAt: DateTime(2026, 11, 18),
   ),
-];
+]);
 
 const List<BalanceSummary> _demoBalances = [
   BalanceSummary(
@@ -123,10 +125,15 @@ Group? _findGroup(List<Group> groups, String groupId) {
   return null;
 }
 
-/// Application-wide GoRouter instance covering all 35 named routes.
+Expense? _findExpense(List<Expense> expenses, String expenseId) {
+  for (final expense in expenses) {
+    if (expense.id == expenseId) return expense;
+  }
+  return null;
+}
+
 final GoRouter appRouter = createAppRouter();
 
-/// Builds the GoRouter configuration with all 35 named routes and parameters.
 GoRouter createAppRouter({
   String initialLocation = WelcomeSplashScreen.routePath,
 }) {
@@ -179,15 +186,20 @@ GoRouter createAppRouter({
               return ValueListenableBuilder<List<Group>>(
                 valueListenable: _demoGroupsNotifier,
                 builder: (context, groups, _) {
-                  final group = _findGroup(groups, groupId);
-                  final groupExpenses = _demoExpenses
-                      .where((e) => e.groupId == groupId)
-                      .toList();
-                  return GroupDashboardScreen(
-                    groupId: groupId,
-                    group: group,
-                    userNetBalanceUzs: groupId == 'chilonzor-flat-42' ? 120000 : 0,
-                    recentExpenses: groupExpenses,
+                  return ValueListenableBuilder<List<Expense>>(
+                    valueListenable: _demoExpensesNotifier,
+                    builder: (context, expenses, _) {
+                      final group = _findGroup(groups, groupId);
+                      final groupExpenses =
+                          expenses.where((e) => e.groupId == groupId).toList();
+                      return GroupDashboardScreen(
+                        groupId: groupId,
+                        group: group,
+                        userNetBalanceUzs:
+                            groupId == 'chilonzor-flat-42' ? 120000 : 0,
+                        recentExpenses: groupExpenses,
+                      );
+                    },
                   );
                 },
               );
@@ -234,14 +246,21 @@ GoRouter createAppRouter({
                 name: 'expenses',
                 builder: (context, state) {
                   final groupId = state.pathParameters['groupId']!;
-                  return ExpenseListScreen(
-                    groupId: groupId,
-                    expenses: _demoExpenses,
-                    onAddExpense: () =>
-                        context.go('/groups/$groupId/expenses/add'),
-                    onExpenseTap: (expense) => context.go(
-                      '/groups/$groupId/expenses/${expense.id}',
-                    ),
+                  return ValueListenableBuilder<List<Expense>>(
+                    valueListenable: _demoExpensesNotifier,
+                    builder: (context, expenses, _) {
+                      final groupExpenses =
+                          expenses.where((e) => e.groupId == groupId).toList();
+                      return ExpenseListScreen(
+                        groupId: groupId,
+                        expenses: groupExpenses,
+                        onAddExpense: () =>
+                            context.go('/groups/$groupId/expenses/add'),
+                        onExpenseTap: (expense) => context.go(
+                          '/groups/$groupId/expenses/${expense.id}',
+                        ),
+                      );
+                    },
                   );
                 },
                 routes: [
@@ -250,10 +269,18 @@ GoRouter createAppRouter({
                     name: 'add-expense',
                     builder: (context, state) {
                       final groupId = state.pathParameters['groupId']!;
-                      return _RoutePlaceholderScreen(
-                        title: 'Add Expense',
-                        routeLabel: '/groups/$groupId/expenses/add',
+                      final groupRoommates = _demoRoommates
+                          .where((r) => r.groupId == groupId)
+                          .toList();
+                      return AddExpenseScreen(
                         groupId: groupId,
+                        roommates: groupRoommates,
+                        onExpenseAdded: (newExpense) {
+                          _demoExpensesNotifier.value = [
+                            newExpense,
+                            ..._demoExpensesNotifier.value,
+                          ];
+                        },
                       );
                     },
                   ),
@@ -275,11 +302,29 @@ GoRouter createAppRouter({
                     builder: (context, state) {
                       final groupId = state.pathParameters['groupId']!;
                       final expenseId = state.pathParameters['expenseId']!;
-                      return _RoutePlaceholderScreen(
-                        title: 'Expense Detail',
-                        routeLabel: '/groups/$groupId/expenses/$expenseId',
-                        groupId: groupId,
-                        itemId: expenseId,
+                      final groupRoommates = _demoRoommates
+                          .where((r) => r.groupId == groupId)
+                          .toList();
+                      return ValueListenableBuilder<List<Expense>>(
+                        valueListenable: _demoExpensesNotifier,
+                        builder: (context, expenses, _) {
+                          final expense = _findExpense(expenses, expenseId);
+                          return ExpenseDetailScreen(
+                            groupId: groupId,
+                            expenseId: expenseId,
+                            expense: expense,
+                            roommates: groupRoommates,
+                            onEditTap: () => context.go(
+                              '/groups/$groupId/expenses/$expenseId/edit',
+                            ),
+                            onDeleteExpense: (id) {
+                              _demoExpensesNotifier.value =
+                                  _demoExpensesNotifier.value
+                                      .where((e) => e.id != id)
+                                      .toList();
+                            },
+                          );
+                        },
                       );
                     },
                     routes: [
@@ -289,12 +334,29 @@ GoRouter createAppRouter({
                         builder: (context, state) {
                           final groupId = state.pathParameters['groupId']!;
                           final expenseId = state.pathParameters['expenseId']!;
-                          return _RoutePlaceholderScreen(
-                            title: 'Edit Expense',
-                            routeLabel:
-                                '/groups/$groupId/expenses/$expenseId/edit',
+                          final expense = _findExpense(
+                            _demoExpensesNotifier.value,
+                            expenseId,
+                          );
+                          final groupRoommates = _demoRoommates
+                              .where((r) => r.groupId == groupId)
+                              .toList();
+                          return EditExpenseScreen(
                             groupId: groupId,
-                            itemId: expenseId,
+                            expenseId: expenseId,
+                            initialExpense: expense,
+                            roommates: groupRoommates,
+                            onExpenseUpdated: (updatedExpense) {
+                              final existing = _demoExpensesNotifier.value;
+                              final index = existing.indexWhere(
+                                (e) => e.id == updatedExpense.id,
+                              );
+                              if (index != -1) {
+                                final copy = [...existing];
+                                copy[index] = updatedExpense;
+                                _demoExpensesNotifier.value = copy;
+                              }
+                            },
                           );
                         },
                       ),
