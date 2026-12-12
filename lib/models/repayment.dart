@@ -88,3 +88,19 @@ class BalanceSummary {
   int get netBalanceUzs =>
       totalPaidUzs - totalShareUzs + repaymentsSentUzs - repaymentsReceivedUzs;
 }
+
+/// A direct debt between two roommates: [fromMemberId] owes [toMemberId].
+/// Derived from expenses and repayments; never stored or edited directly.
+class PairwiseDebt {
+  final String groupId;
+  final String fromMemberId;
+  final String toMemberId;
+  final int amountUzs;
+
+  const PairwiseDebt({
+    required this.groupId,
+    required this.fromMemberId,
+    required this.toMemberId,
+    required this.amountUzs,
+  });
+}
