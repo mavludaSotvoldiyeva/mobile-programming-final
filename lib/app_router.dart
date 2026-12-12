@@ -7,13 +7,16 @@ import 'models/repayment.dart';
 import 'models/roommate.dart';
 import 'ui/screens/about_and_guide_screen.dart';
 import 'ui/screens/add_expense_screen.dart';
+import 'ui/screens/add_member_screen.dart';
 import 'ui/screens/balances_overview_screen.dart';
 import 'ui/screens/create_group_screen.dart';
 import 'ui/screens/edit_expense_screen.dart';
 import 'ui/screens/edit_group_screen.dart';
+import 'ui/screens/edit_member_screen.dart';
 import 'ui/screens/expense_detail_screen.dart';
 import 'ui/screens/expense_list_screen.dart';
 import 'ui/screens/group_dashboard_screen.dart';
+import 'ui/screens/member_profile_screen.dart';
 import 'ui/screens/members_list_screen.dart';
 import 'ui/screens/my_groups_list_screen.dart';
 import 'ui/screens/welcome_splash_screen.dart';
@@ -32,7 +35,8 @@ final ValueNotifier<List<Group>> _demoGroupsNotifier =
   ),
 ]);
 
-final List<Roommate> _demoRoommates = [
+final ValueNotifier<List<Roommate>> _demoRoommatesNotifier =
+    ValueNotifier<List<Roommate>>([
   const Roommate(
     id: 'member-1',
     groupId: 'chilonzor-flat-42',
@@ -61,7 +65,17 @@ final List<Roommate> _demoRoommates = [
     telegramUsername: 'dilnavoz_s',
     roomNote: 'Room D',
   ),
-];
+]);
+
+/// Current roommates list (kept as a getter so existing screens still work).
+List<Roommate> get _demoRoommates => _demoRoommatesNotifier.value;
+
+Roommate? _findRoommate(List<Roommate> roommates, String memberId) {
+  for (final roommate in roommates) {
+    if (roommate.id == memberId) return roommate;
+  }
+  return null;
+}
 
 final ValueNotifier<List<Expense>> _demoExpensesNotifier =
     ValueNotifier<List<Expense>>([
@@ -488,16 +502,21 @@ GoRouter createAppRouter({
                 name: 'members',
                 builder: (context, state) {
                   final groupId = state.pathParameters['groupId']!;
-                  final groupRoommates = _demoRoommates
-                      .where((r) => r.groupId == groupId)
-                      .toList();
-                  return MembersListScreen(
-                    groupId: groupId,
-                    roommates: groupRoommates,
-                    onAddMember: () =>
-                        context.go('/groups/$groupId/members/add'),
-                    onRoommateTap: (roommate) =>
-                        context.go('/groups/$groupId/members/${roommate.id}'),
+                  return ValueListenableBuilder<List<Roommate>>(
+                    valueListenable: _demoRoommatesNotifier,
+                    builder: (context, roommates, _) {
+                      final groupRoommates = roommates
+                          .where((r) => r.groupId == groupId)
+                          .toList();
+                      return MembersListScreen(
+                        groupId: groupId,
+                        roommates: groupRoommates,
+                        onAddMember: () =>
+                            context.go('/groups/$groupId/members/add'),
+                        onRoommateTap: (roommate) => context
+                            .go('/groups/$groupId/members/${roommate.id}'),
+                      );
+                    },
                   );
                 },
                 routes: [
@@ -506,10 +525,14 @@ GoRouter createAppRouter({
                     name: 'add-member',
                     builder: (context, state) {
                       final groupId = state.pathParameters['groupId']!;
-                      return _RoutePlaceholderScreen(
-                        title: 'Add Roommate',
-                        routeLabel: '/groups/$groupId/members/add',
+                      return AddMemberScreen(
                         groupId: groupId,
+                        onMemberAdded: (newRoommate) {
+                          _demoRoommatesNotifier.value = [
+                            ..._demoRoommatesNotifier.value,
+                            newRoommate,
+                          ];
+                        },
                       );
                     },
                   ),
@@ -519,11 +542,21 @@ GoRouter createAppRouter({
                     builder: (context, state) {
                       final groupId = state.pathParameters['groupId']!;
                       final memberId = state.pathParameters['memberId']!;
-                      return _RoutePlaceholderScreen(
-                        title: 'Roommate Profile',
-                        routeLabel: '/groups/$groupId/members/$memberId',
-                        groupId: groupId,
-                        itemId: memberId,
+                      return ValueListenableBuilder<List<Roommate>>(
+                        valueListenable: _demoRoommatesNotifier,
+                        builder: (context, roommates, _) {
+                          return MemberProfileScreen(
+                            groupId: groupId,
+                            memberId: memberId,
+                            roommate: _findRoommate(roommates, memberId),
+                            onRemoveMember: (id) {
+                              _demoRoommatesNotifier.value =
+                                  _demoRoommatesNotifier.value
+                                      .where((r) => r.id != id)
+                                      .toList();
+                            },
+                          );
+                        },
                       );
                     },
                     routes: [
@@ -533,12 +566,23 @@ GoRouter createAppRouter({
                         builder: (context, state) {
                           final groupId = state.pathParameters['groupId']!;
                           final memberId = state.pathParameters['memberId']!;
-                          return _RoutePlaceholderScreen(
-                            title: 'Edit Roommate',
-                            routeLabel:
-                                '/groups/$groupId/members/$memberId/edit',
+                          return EditMemberScreen(
                             groupId: groupId,
-                            itemId: memberId,
+                            memberId: memberId,
+                            initialRoommate: _findRoommate(
+                              _demoRoommatesNotifier.value,
+                              memberId,
+                            ),
+                            onMemberUpdated: (updated) {
+                              final existing = _demoRoommatesNotifier.value;
+                              final index =
+                                  existing.indexWhere((r) => r.id == updated.id);
+                              if (index != -1) {
+                                final copy = [...existing];
+                                copy[index] = updated;
+                                _demoRoommatesNotifier.value = copy;
+                              }
+                            },
                           );
                         },
                       ),
