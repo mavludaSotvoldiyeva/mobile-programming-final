@@ -1,0 +1,58 @@
+[
+  {
+    "id": "tpl-1",
+    "title": "Uztelecom Fiber Internet",
+    "amountUzs": 120000,
+    "category": "internet",
+    "note": "Monthly 100 Mbps home plan"
+  },
+  {
+    "id": "tpl-2",
+    "title": "Weekly Bazaar Groceries",
+    "amountUzs": 200000,
+    "category": "groceries",
+    "note": "Vegetables, fruit, bread and eggs from Chorsu"
+  },
+  {
+    "id": "tpl-3",
+    "title": "Electricity Bill",
+    "amountUzs": 140000,
+    "category": "utilities",
+    "note": "Monthly electricity payment"
+  },
+  {
+    "id": "tpl-4",
+    "title": "Gas Bill",
+    "amountUzs": 90000,
+    "category": "utilities",
+    "note": "Monthly natural gas payment"
+  },
+  {
+    "id": "tpl-5",
+    "title": "Cold & Hot Water",
+    "amountUzs": 60000,
+    "category": "utilities",
+    "note": "Suvsoz monthly water bill"
+  },
+  {
+    "id": "tpl-6",
+    "title": "Cleaning Supplies",
+    "amountUzs": 60000,
+    "category": "cleaning",
+    "note": "Detergent, soap, trash bags"
+  },
+  {
+    "id": "tpl-7",
+    "title": "Monthly Flat Rent",
+    "amountUzs": 4000000,
+    "category": "rent",
+    "note": "2-room flat, split between roommates"
+  },
+  {
+    "id": "tpl-8",
+    "title": "Drinking Water Delivery",
+    "amountUzs": 40000,
+    "category": "groceries",
+    "note": "Two 19-litre bottles"
+  }
+]
