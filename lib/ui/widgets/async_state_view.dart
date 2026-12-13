@@ -32,6 +32,10 @@ class AsyncStateView<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // After Retry, show the spinner again instead of the old error.
+    if (value.isLoading) {
+      return _buildLoading(context);
+    }
     return value.when(
       loading: () => _buildLoading(context),
       error: (error, _) => _buildError(context, error),
