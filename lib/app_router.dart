@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'models/expense.dart';
-import 'models/group.dart';
 import 'models/repayment.dart';
 import 'models/roommate.dart';
 import 'state/balance_provider.dart';
+import 'state/group_provider.dart';
 import 'ui/screens/about_and_guide_screen.dart';
 import 'ui/screens/add_expense_screen.dart';
 import 'ui/screens/add_member_screen.dart';
@@ -24,20 +25,6 @@ import 'ui/screens/record_repayment_screen.dart';
 import 'ui/screens/repayment_history_screen.dart';
 import 'ui/screens/settle_up_list_screen.dart';
 import 'ui/screens/welcome_splash_screen.dart';
-
-final ValueNotifier<List<Group>> _demoGroupsNotifier =
-    ValueNotifier<List<Group>>([
-  Group(
-    id: 'chilonzor-flat-42',
-    name: 'Chilonzor Student Flat #42',
-    flatNumber: 'Flat 42',
-    description: 'Shared 4-roommate apartment near Chilonzor metro',
-    monthlyBudgetUzs: 4000000,
-    memberCount: 4,
-    totalSpentUzs: 320000,
-    createdAt: DateTime(2026, 11, 1),
-  ),
-]);
 
 final ValueNotifier<List<Roommate>> _demoRoommatesNotifier =
     ValueNotifier<List<Roommate>>([
@@ -127,13 +114,6 @@ List<PairwiseDebt> _groupDebts(String groupId) => calculatePairwiseDebts(
   repayments: _demoRepaymentsNotifier.value,
 );
 
-Group? _findGroup(List<Group> groups, String groupId) {
-  for (final group in groups) {
-    if (group.id == groupId) return group;
-  }
-  return null;
-}
-
 Expense? _findExpense(List<Expense> expenses, String expenseId) {
   for (final expense in expenses) {
     if (expense.id == expenseId) return expense;
@@ -157,26 +137,31 @@ GoRouter createAppRouter({
       GoRoute(
         path: MyGroupsListScreen.routePath,
         name: 'groups',
-        builder: (context, state) => ValueListenableBuilder<List<Group>>(
-          valueListenable: _demoGroupsNotifier,
-          builder: (context, groups, _) => MyGroupsListScreen(
-            groups: groups,
-            onCreateGroup: () => context.go('/groups/create'),
-            onGroupTap: (group) => context.go('/groups/${group.id}'),
-            onOpenArchived: () => context.go('/groups/archived'),
-          ),
+        builder: (context, state) => _GroupScopeConsumer(
+          builder: (context, ref) {
+            final groupState = ref.watch(groupProvider);
+            return MyGroupsListScreen(
+              groups: groupState.filteredActiveGroups,
+              totalActiveCount: groupState.activeGroups.length,
+              searchQuery: groupState.searchQuery,
+              onSearchChanged: (query) =>
+                  ref.read(groupProvider.notifier).setSearchQuery(query),
+              onCreateGroup: () => context.go('/groups/create'),
+              onGroupTap: (group) => context.go('/groups/${group.id}'),
+              onOpenArchived: () => context.go('/groups/archived'),
+            );
+          },
         ),
         routes: [
           GoRoute(
             path: 'create',
             name: 'create-group',
-            builder: (context, state) => CreateGroupScreen(
-              onGroupCreated: (newGroup) {
-                _demoGroupsNotifier.value = [
-                  ..._demoGroupsNotifier.value,
-                  newGroup,
-                ];
-              },
+            builder: (context, state) => _GroupScopeConsumer(
+              builder: (context, ref) => CreateGroupScreen(
+                onGroupCreated: (newGroup) {
+                  ref.read(groupProvider.notifier).addGroup(newGroup);
+                },
+              ),
             ),
           ),
           GoRoute(
@@ -192,13 +177,12 @@ GoRouter createAppRouter({
             name: 'group-dashboard',
             builder: (context, state) {
               final groupId = state.pathParameters['groupId']!;
-              return ValueListenableBuilder<List<Group>>(
-                valueListenable: _demoGroupsNotifier,
-                builder: (context, groups, _) {
+              return _GroupScopeConsumer(
+                builder: (context, ref) {
+                  final group = ref.watch(groupProvider).findGroupById(groupId);
                   return ValueListenableBuilder<List<Expense>>(
                     valueListenable: _demoExpensesNotifier,
                     builder: (context, expenses, _) {
-                      final group = _findGroup(groups, groupId);
                       final groupExpenses =
                           expenses.where((e) => e.groupId == groupId).toList();
                       return GroupDashboardScreen(
@@ -219,21 +203,19 @@ GoRouter createAppRouter({
                 name: 'edit-group',
                 builder: (context, state) {
                   final groupId = state.pathParameters['groupId']!;
-                  final group = _findGroup(_demoGroupsNotifier.value, groupId);
-                  return EditGroupScreen(
-                    groupId: groupId,
-                    initialGroup: group,
-                    onGroupUpdated: (updatedGroup) {
-                      final existing = _demoGroupsNotifier.value;
-                      final index =
-                          existing.indexWhere((g) => g.id == updatedGroup.id);
-                      if (index == -1) {
-                        _demoGroupsNotifier.value = [...existing, updatedGroup];
-                      } else {
-                        final copy = [...existing];
-                        copy[index] = updatedGroup;
-                        _demoGroupsNotifier.value = copy;
-                      }
+                  return _GroupScopeConsumer(
+                    builder: (context, ref) {
+                      final group =
+                          ref.watch(groupProvider).findGroupById(groupId);
+                      return EditGroupScreen(
+                        groupId: groupId,
+                        initialGroup: group,
+                        onGroupUpdated: (updatedGroup) {
+                          ref
+                              .read(groupProvider.notifier)
+                              .updateGroup(updatedGroup);
+                        },
+                      );
                     },
                   );
                 },
@@ -806,6 +788,32 @@ class _RoutePlaceholderScreen extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+final ProviderContainer _fallbackRouterContainer = ProviderContainer();
+
+class _GroupScopeConsumer extends StatelessWidget {
+  final Widget Function(BuildContext context, WidgetRef ref) builder;
+
+  const _GroupScopeConsumer({required this.builder});
+
+  @override
+  Widget build(BuildContext context) {
+    final hasScope =
+        context.findAncestorWidgetOfExactType<ProviderScope>() != null ||
+            context.findAncestorWidgetOfExactType<UncontrolledProviderScope>() !=
+                null;
+    final consumer = Consumer(
+      builder: (context, ref, _) => builder(context, ref),
+    );
+    if (hasScope) {
+      return consumer;
+    }
+    return UncontrolledProviderScope(
+      container: _fallbackRouterContainer,
+      child: consumer,
     );
   }
 }

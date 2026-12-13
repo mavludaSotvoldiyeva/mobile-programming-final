@@ -9,6 +9,9 @@ class MyGroupsListScreen extends StatelessWidget {
   static const String routePath = '/groups';
 
   final List<Group> groups;
+  final String searchQuery;
+  final ValueChanged<String>? onSearchChanged;
+  final int? totalActiveCount;
   final VoidCallback? onCreateGroup;
   final ValueChanged<Group>? onGroupTap;
   final VoidCallback? onOpenArchived;
@@ -16,6 +19,9 @@ class MyGroupsListScreen extends StatelessWidget {
   const MyGroupsListScreen({
     super.key,
     this.groups = const [],
+    this.searchQuery = '',
+    this.onSearchChanged,
+    this.totalActiveCount,
     this.onCreateGroup,
     this.onGroupTap,
     this.onOpenArchived,
@@ -69,6 +75,7 @@ class MyGroupsListScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final activeGroups = groups.where((g) => !g.isArchived).toList();
+    final overallActiveCount = totalActiveCount ?? activeGroups.length;
     final combinedSpentUzs = activeGroups.fold<int>(
       0,
       (sum, group) => sum + group.totalSpentUzs,
@@ -102,98 +109,142 @@ class MyGroupsListScreen extends StatelessWidget {
         ],
       ),
       body: SafeArea(
-        child: activeGroups.isEmpty
+        child: overallActiveCount == 0
             ? _buildEmptyState(context)
-            : ListView.separated(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
-                itemCount: activeGroups.length + 1,
-                separatorBuilder: (context, index) =>
-                    const SizedBox(height: 10),
-                itemBuilder: (context, index) {
-                  if (index == 0) {
-                    return Card(
-                      color: colorScheme.primaryContainer,
-                      child: Padding(
-                        padding: const EdgeInsets.all(18),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  '${activeGroups.length} Active '
-                                  '${activeGroups.length == 1 ? 'Apartment' : 'Apartments'}',
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .titleMedium
-                                      ?.copyWith(fontWeight: FontWeight.bold),
-                                ),
-                                const SizedBox(height: 4),
-                                const Text('Combined spending tracked'),
-                              ],
-                            ),
-                            Text(
-                              _formatUzs(combinedSpentUzs),
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .titleMedium
-                                  ?.copyWith(fontWeight: FontWeight.bold),
-                            ),
-                          ],
+            : Column(
+                children: [
+                  if (onSearchChanged != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                      child: TextField(
+                        decoration: const InputDecoration(
+                          hintText: 'Search apartment groups...',
+                          prefixIcon: Icon(Icons.search),
+                          border: OutlineInputBorder(),
+                          isDense: true,
                         ),
+                        onChanged: onSearchChanged,
                       ),
-                    );
-                  }
-
-                  final group = activeGroups[index - 1];
-                  return Card(
-                    child: ListTile(
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 10,
-                      ),
-                      leading: CircleAvatar(
-                        backgroundColor: colorScheme.primaryContainer,
-                        child: Icon(
-                          Icons.home_work_outlined,
-                          color: colorScheme.onPrimaryContainer,
-                        ),
-                      ),
-                      title: Text(
-                        group.name,
-                        style: const TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                      subtitle: Padding(
-                        padding: const EdgeInsets.only(top: 4),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              group.flatNumber.isNotEmpty
-                                  ? '${group.flatNumber} • ${group.memberCount} roommates'
-                                  : '${group.memberCount} roommates',
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              'Total spent: ${_formatUzs(group.totalSpentUzs)}',
-                              style: TextStyle(
-                                color: colorScheme.primary,
-                                fontWeight: FontWeight.w600,
+                    ),
+                  Expanded(
+                    child: activeGroups.isEmpty
+                        ? Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(24),
+                              child: Text(
+                                'No apartment groups match "$searchQuery"',
+                                textAlign: TextAlign.center,
+                                style: Theme.of(context).textTheme.bodyLarge,
                               ),
                             ),
-                            Text(
-                              'Budget: ${_formatUzs(group.monthlyBudgetUzs)}',
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                          ],
-                        ),
-                      ),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () => _handleOpenGroup(context, group),
-                    ),
-                  );
-                },
+                          )
+                        : ListView.separated(
+                            padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+                            itemCount: activeGroups.length + 1,
+                            separatorBuilder: (context, index) =>
+                                const SizedBox(height: 10),
+                            itemBuilder: (context, index) {
+                              if (index == 0) {
+                                return Card(
+                                  color: colorScheme.primaryContainer,
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(18),
+                                    child: Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              '${activeGroups.length} Active '
+                                              '${activeGroups.length == 1 ? 'Apartment' : 'Apartments'}',
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .titleMedium
+                                                  ?.copyWith(
+                                                    fontWeight: FontWeight.bold,
+                                                  ),
+                                            ),
+                                            const SizedBox(height: 4),
+                                            const Text(
+                                              'Combined spending tracked',
+                                            ),
+                                          ],
+                                        ),
+                                        Text(
+                                          _formatUzs(combinedSpentUzs),
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .titleMedium
+                                              ?.copyWith(
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              }
+
+                              final group = activeGroups[index - 1];
+                              return Card(
+                                child: ListTile(
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                    vertical: 10,
+                                  ),
+                                  leading: CircleAvatar(
+                                    backgroundColor:
+                                        colorScheme.primaryContainer,
+                                    child: Icon(
+                                      Icons.home_work_outlined,
+                                      color: colorScheme.onPrimaryContainer,
+                                    ),
+                                  ),
+                                  title: Text(
+                                    group.name,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  subtitle: Padding(
+                                    padding: const EdgeInsets.only(top: 4),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          group.flatNumber.isNotEmpty
+                                              ? '${group.flatNumber} • ${group.memberCount} roommates'
+                                              : '${group.memberCount} roommates',
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          'Total spent: ${_formatUzs(group.totalSpentUzs)}',
+                                          style: TextStyle(
+                                            color: colorScheme.primary,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                        Text(
+                                          'Budget: ${_formatUzs(group.monthlyBudgetUzs)}',
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .bodySmall,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  trailing: const Icon(Icons.chevron_right),
+                                  onTap: () => _handleOpenGroup(context, group),
+                                ),
+                              );
+                            },
+                          ),
+                  ),
+                ],
               ),
       ),
       floatingActionButton: FloatingActionButton.extended(
