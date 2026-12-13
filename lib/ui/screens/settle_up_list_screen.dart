@@ -14,6 +14,7 @@ class SettleUpListScreen extends StatelessWidget {
   final VoidCallback? onRecordRepayment;
   final ValueChanged<PairwiseDebt>? onDebtTap;
   final VoidCallback? onOpenHistory;
+  final VoidCallback? onExport;
 
   const SettleUpListScreen({
     super.key,
@@ -23,6 +24,7 @@ class SettleUpListScreen extends StatelessWidget {
     this.onRecordRepayment,
     this.onDebtTap,
     this.onOpenHistory,
+    this.onExport,
   });
 
   String _name(String memberId) => memberNames[memberId] ?? memberId;
@@ -41,6 +43,12 @@ class SettleUpListScreen extends StatelessWidget {
               icon: const Icon(Icons.history),
               tooltip: 'Repayment history',
               onPressed: onOpenHistory,
+            ),
+          if (onExport != null)
+            IconButton(
+              icon: const Icon(Icons.ios_share),
+              tooltip: 'Export for Telegram',
+              onPressed: onExport,
             ),
         ],
       ),
