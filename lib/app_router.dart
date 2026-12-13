@@ -5,6 +5,7 @@ import 'models/expense.dart';
 import 'models/group.dart';
 import 'models/repayment.dart';
 import 'models/roommate.dart';
+import 'state/balance_provider.dart';
 import 'ui/screens/about_and_guide_screen.dart';
 import 'ui/screens/add_expense_screen.dart';
 import 'ui/screens/add_member_screen.dart';
@@ -19,6 +20,9 @@ import 'ui/screens/group_dashboard_screen.dart';
 import 'ui/screens/member_profile_screen.dart';
 import 'ui/screens/members_list_screen.dart';
 import 'ui/screens/my_groups_list_screen.dart';
+import 'ui/screens/record_repayment_screen.dart';
+import 'ui/screens/repayment_history_screen.dart';
+import 'ui/screens/settle_up_list_screen.dart';
 import 'ui/screens/welcome_splash_screen.dart';
 
 final ValueNotifier<List<Group>> _demoGroupsNotifier =
@@ -101,36 +105,27 @@ final ValueNotifier<List<Expense>> _demoExpensesNotifier =
   ),
 ]);
 
-const List<BalanceSummary> _demoBalances = [
-  BalanceSummary(
-    groupId: 'chilonzor-flat-42',
-    memberId: 'member-1',
-    memberName: 'Komil',
-    totalPaidUzs: 200000,
-    totalShareUzs: 80000,
-  ),
-  BalanceSummary(
-    groupId: 'chilonzor-flat-42',
-    memberId: 'member-2',
-    memberName: 'Mavluda',
-    totalPaidUzs: 120000,
-    totalShareUzs: 80000,
-  ),
-  BalanceSummary(
-    groupId: 'chilonzor-flat-42',
-    memberId: 'member-3',
-    memberName: 'Nurlan',
-    totalPaidUzs: 0,
-    totalShareUzs: 80000,
-  ),
-  BalanceSummary(
-    groupId: 'chilonzor-flat-42',
-    memberId: 'member-4',
-    memberName: 'Dilnavoz',
-    totalPaidUzs: 0,
-    totalShareUzs: 80000,
-  ),
-];
+final ValueNotifier<List<Repayment>> _demoRepaymentsNotifier =
+    ValueNotifier<List<Repayment>>([]);
+
+// Rebuilds balance screens when expenses or repayments change.
+final Listenable _ledgerListenable = Listenable.merge([
+  _demoExpensesNotifier,
+  _demoRepaymentsNotifier,
+]);
+
+List<Roommate> _groupRoommates(String groupId) =>
+    _demoRoommates.where((r) => r.groupId == groupId).toList();
+
+Map<String, String> _memberNames(String groupId) => {
+  for (final roommate in _groupRoommates(groupId)) roommate.id: roommate.name,
+};
+
+List<PairwiseDebt> _groupDebts(String groupId) => calculatePairwiseDebts(
+  groupId: groupId,
+  expenses: _demoExpensesNotifier.value,
+  repayments: _demoRepaymentsNotifier.value,
+);
 
 Group? _findGroup(List<Group> groups, String groupId) {
   for (final group in groups) {
@@ -407,11 +402,19 @@ GoRouter createAppRouter({
                 name: 'balances',
                 builder: (context, state) {
                   final groupId = state.pathParameters['groupId']!;
-                  return BalancesOverviewScreen(
-                    groupId: groupId,
-                    balances: _demoBalances,
-                    onMemberTap: (memberId) =>
-                        context.go('/groups/$groupId/balances/$memberId'),
+                  return ListenableBuilder(
+                    listenable: _ledgerListenable,
+                    builder: (context, _) => BalancesOverviewScreen(
+                      groupId: groupId,
+                      balances: calculateBalances(
+                        groupId: groupId,
+                        roommates: _demoRoommates,
+                        expenses: _demoExpensesNotifier.value,
+                        repayments: _demoRepaymentsNotifier.value,
+                      ),
+                      onMemberTap: (memberId) =>
+                          context.go('/groups/$groupId/balances/$memberId'),
+                    ),
                   );
                 },
                 routes: [
@@ -436,10 +439,27 @@ GoRouter createAppRouter({
                 name: 'settle-up',
                 builder: (context, state) {
                   final groupId = state.pathParameters['groupId']!;
-                  return _RoutePlaceholderScreen(
-                    title: 'Settle Up',
-                    routeLabel: '/groups/$groupId/settle-up',
-                    groupId: groupId,
+                  return ListenableBuilder(
+                    listenable: _ledgerListenable,
+                    builder: (context, _) => SettleUpListScreen(
+                      groupId: groupId,
+                      debts: _groupDebts(groupId),
+                      memberNames: _memberNames(groupId),
+                      onRecordRepayment: () =>
+                          context.push('/groups/$groupId/settle-up/record'),
+                      onDebtTap: (debt) => context.push(
+                        Uri(
+                          path: '/groups/$groupId/settle-up/record',
+                          queryParameters: {
+                            'from': debt.fromMemberId,
+                            'to': debt.toMemberId,
+                            'amount': '${debt.amountUzs}',
+                          },
+                        ).toString(),
+                      ),
+                      onOpenHistory: () =>
+                          context.push('/groups/$groupId/repayments'),
+                    ),
                   );
                 },
                 routes: [
@@ -448,10 +468,20 @@ GoRouter createAppRouter({
                     name: 'record-repayment',
                     builder: (context, state) {
                       final groupId = state.pathParameters['groupId']!;
-                      return _RoutePlaceholderScreen(
-                        title: 'Record Repayment',
-                        routeLabel: '/groups/$groupId/settle-up/record',
+                      final query = state.uri.queryParameters;
+                      return RecordRepaymentScreen(
                         groupId: groupId,
+                        roommates: _groupRoommates(groupId),
+                        debts: _groupDebts(groupId),
+                        initialFromId: query['from'],
+                        initialToId: query['to'],
+                        initialAmountUzs: int.tryParse(query['amount'] ?? ''),
+                        onRepaymentRecorded: (repayment) {
+                          _demoRepaymentsNotifier.value = [
+                            ..._demoRepaymentsNotifier.value,
+                            repayment,
+                          ];
+                        },
                       );
                     },
                   ),
@@ -474,10 +504,16 @@ GoRouter createAppRouter({
                 name: 'repayments',
                 builder: (context, state) {
                   final groupId = state.pathParameters['groupId']!;
-                  return _RoutePlaceholderScreen(
-                    title: 'Repayment History',
-                    routeLabel: '/groups/$groupId/repayments',
-                    groupId: groupId,
+                  return ValueListenableBuilder<List<Repayment>>(
+                    valueListenable: _demoRepaymentsNotifier,
+                    builder: (context, repayments, _) => RepaymentHistoryScreen(
+                      groupId: groupId,
+                      repayments: repayments,
+                      memberNames: _memberNames(groupId),
+                      onRepaymentTap: (repayment) => context.push(
+                        '/groups/$groupId/repayments/${repayment.id}',
+                      ),
+                    ),
                   );
                 },
                 routes: [
