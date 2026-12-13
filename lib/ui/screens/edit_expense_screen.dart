@@ -146,7 +146,7 @@ class _EditExpenseScreenState extends State<EditExpenseScreen> {
             ),
             const SizedBox(height: 16),
             DropdownButtonFormField<ExpenseCategory>(
-              value: _selectedCategory,
+              initialValue: _selectedCategory,
               decoration: const InputDecoration(
                 labelText: 'Category',
                 border: OutlineInputBorder(),
@@ -165,7 +165,7 @@ class _EditExpenseScreenState extends State<EditExpenseScreen> {
             ),
             const SizedBox(height: 16),
             DropdownButtonFormField<String>(
-              value: _paidById,
+              initialValue: _paidById,
               decoration: const InputDecoration(
                 labelText: 'Paid By',
                 border: OutlineInputBorder(),
