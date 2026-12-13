@@ -7,16 +7,20 @@ import 'models/repayment.dart';
 import 'models/roommate.dart';
 import 'state/balance_provider.dart';
 import 'state/group_provider.dart';
+import 'state/member_api_provider.dart';
 import 'ui/screens/about_and_guide_screen.dart';
 import 'ui/screens/add_expense_screen.dart';
 import 'ui/screens/add_member_screen.dart';
 import 'ui/screens/balances_overview_screen.dart';
 import 'ui/screens/create_group_screen.dart';
+import 'ui/screens/currency_converter_screen.dart';
+import 'ui/screens/currency_rates_api_screen.dart';
 import 'ui/screens/edit_expense_screen.dart';
 import 'ui/screens/edit_group_screen.dart';
 import 'ui/screens/edit_member_screen.dart';
 import 'ui/screens/expense_detail_screen.dart';
 import 'ui/screens/expense_list_screen.dart';
+import 'ui/screens/expense_templates_api_screen.dart';
 import 'ui/screens/group_dashboard_screen.dart';
 import 'ui/screens/member_profile_screen.dart';
 import 'ui/screens/members_list_screen.dart';
@@ -613,10 +617,27 @@ GoRouter createAppRouter({
                 name: 'expense-templates',
                 builder: (context, state) {
                   final groupId = state.pathParameters['groupId']!;
-                  return _RoutePlaceholderScreen(
-                    title: 'Expense Templates',
-                    routeLabel: '/groups/$groupId/templates',
-                    groupId: groupId,
+                  return _GroupScopeConsumer(
+                    builder: (context, ref) => ExpenseTemplatesApiScreen(
+                      groupId: groupId,
+                      templates: ref.watch(expenseTemplatesProvider),
+                      roommates: _groupRoommates(groupId),
+                      onRetry: () => ref.invalidate(expenseTemplatesProvider),
+                      onQuickAdd: (template, payerId) {
+                        final newExpense = expenseFromTemplate(
+                          template: template,
+                          groupId: groupId,
+                          payerId: payerId,
+                          roommateIds: [
+                            for (final r in _groupRoommates(groupId)) r.id,
+                          ],
+                        );
+                        _demoExpensesNotifier.value = [
+                          newExpense,
+                          ..._demoExpensesNotifier.value,
+                        ];
+                      },
+                    ),
                   );
                 },
               ),
@@ -689,17 +710,22 @@ GoRouter createAppRouter({
       GoRoute(
         path: '/currency-rates',
         name: 'currency-rates',
-        builder: (context, state) => const _RoutePlaceholderScreen(
-          title: 'Live UZS Currency Rates',
-          routeLabel: '/currency-rates',
+        builder: (context, state) => _GroupScopeConsumer(
+          builder: (context, ref) => CurrencyRatesApiScreen(
+            rates: ref.watch(currencyRatesProvider),
+            onRetry: () => ref.invalidate(currencyRatesProvider),
+            onOpenConverter: () => context.push('/currency-converter'),
+          ),
         ),
       ),
       GoRoute(
         path: '/currency-converter',
         name: 'currency-converter',
-        builder: (context, state) => const _RoutePlaceholderScreen(
-          title: 'Currency Converter',
-          routeLabel: '/currency-converter',
+        builder: (context, state) => _GroupScopeConsumer(
+          builder: (context, ref) => CurrencyConverterScreen(
+            rates: ref.watch(currencyRatesProvider),
+            onRetry: () => ref.invalidate(currencyRatesProvider),
+          ),
         ),
       ),
       GoRoute(
