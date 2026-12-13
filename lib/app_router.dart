@@ -21,6 +21,7 @@ import 'ui/screens/edit_member_screen.dart';
 import 'ui/screens/expense_detail_screen.dart';
 import 'ui/screens/expense_list_screen.dart';
 import 'ui/screens/expense_templates_api_screen.dart';
+import 'ui/screens/group_activity_log_screen.dart';
 import 'ui/screens/group_archive_screen.dart';
 import 'ui/screens/group_dashboard_screen.dart';
 import 'ui/screens/member_profile_screen.dart';
@@ -243,10 +244,16 @@ GoRouter createAppRouter({
                 name: 'group-activity',
                 builder: (context, state) {
                   final groupId = state.pathParameters['groupId']!;
-                  return _RoutePlaceholderScreen(
-                    title: 'Group Activity Log',
-                    routeLabel: '/groups/$groupId/activity',
-                    groupId: groupId,
+                  return _GroupScopeConsumer(
+                    builder: (context, ref) {
+                      final groupState = ref.watch(groupProvider);
+                      final group = groupState.findGroupById(groupId);
+                      return GroupActivityLogScreen(
+                        groupId: groupId,
+                        groupName: group?.name,
+                        activities: groupState.activityForGroup(groupId),
+                      );
+                    },
                   );
                 },
               ),
@@ -428,18 +435,6 @@ GoRoute(
                         },
                       );
                     },
-                  );
-                },
-              ),
-              GoRoute(
-                path: 'budget',
-                name: 'monthly-budget',
-                builder: (context, state) {
-                  final groupId = state.pathParameters['groupId']!;
-                  return _RoutePlaceholderScreen(
-                    title: 'Monthly Budget',
-                    routeLabel: '/groups/$groupId/budget',
-                    groupId: groupId,
                   );
                 },
               ),
