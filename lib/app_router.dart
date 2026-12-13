@@ -21,6 +21,7 @@ import 'ui/screens/edit_member_screen.dart';
 import 'ui/screens/expense_detail_screen.dart';
 import 'ui/screens/expense_list_screen.dart';
 import 'ui/screens/expense_templates_api_screen.dart';
+import 'ui/screens/group_archive_screen.dart';
 import 'ui/screens/group_dashboard_screen.dart';
 import 'ui/screens/member_profile_screen.dart';
 import 'ui/screens/members_list_screen.dart';
@@ -171,9 +172,18 @@ GoRouter createAppRouter({
           GoRoute(
             path: 'archived',
             name: 'archived-groups',
-            builder: (context, state) => const _RoutePlaceholderScreen(
-              title: 'Archived Groups',
-              routeLabel: '/groups/archived',
+            builder: (context, state) => _GroupScopeConsumer(
+              builder: (context, ref) {
+                final archivedGroups =
+                    ref.watch(groupProvider).archivedGroups;
+                return GroupArchiveScreen(
+                  archivedGroups: archivedGroups,
+                  onRestoreGroup: (groupId) =>
+                      ref.read(groupProvider.notifier).restoreGroup(groupId),
+                  onDeleteGroup: (groupId) =>
+                      ref.read(groupProvider.notifier).deleteGroup(groupId),
+                );
+              },
             ),
           ),
           GoRoute(
