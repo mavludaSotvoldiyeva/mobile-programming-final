@@ -31,6 +31,10 @@ import 'ui/screens/repayment_history_screen.dart';
 import 'ui/screens/settle_up_list_screen.dart';
 import 'ui/screens/welcome_splash_screen.dart';
 
+import 'ui/screens/expense_category_screen.dart';
+import 'ui/screens/expense_search_screen.dart';
+import 'ui/screens/monthly_budget_screen.dart';
+
 final ValueNotifier<List<Roommate>> _demoRoommatesNotifier =
     ValueNotifier<List<Roommate>>([
   const Roommate(
@@ -289,15 +293,25 @@ GoRouter createAppRouter({
                       );
                     },
                   ),
-                  GoRoute(
+GoRoute(
                     path: 'search',
                     name: 'expense-search',
                     builder: (context, state) {
                       final groupId = state.pathParameters['groupId']!;
-                      return _RoutePlaceholderScreen(
-                        title: 'Search Expenses',
-                        routeLabel: '/groups/$groupId/expenses/search',
-                        groupId: groupId,
+                      return ValueListenableBuilder<List<Expense>>(
+                        valueListenable: _demoExpensesNotifier,
+                        builder: (context, expenses, _) {
+                          final groupExpenses = expenses
+                              .where((e) => e.groupId == groupId)
+                              .toList();
+                          return ExpenseSearchScreen(
+                            groupId: groupId,
+                            expenses: groupExpenses,
+                            onExpenseTap: (expense) => context.go(
+                              '/groups/$groupId/expenses/${expense.id}',
+                            ),
+                          );
+                        },
                       );
                     },
                   ),
@@ -369,15 +383,51 @@ GoRouter createAppRouter({
                   ),
                 ],
               ),
-              GoRoute(
+             GoRoute(
                 path: 'categories',
                 name: 'expense-categories',
                 builder: (context, state) {
                   final groupId = state.pathParameters['groupId']!;
-                  return _RoutePlaceholderScreen(
-                    title: 'Expense Categories',
-                    routeLabel: '/groups/$groupId/categories',
-                    groupId: groupId,
+                  return ValueListenableBuilder<List<Expense>>(
+                    valueListenable: _demoExpensesNotifier,
+                    builder: (context, expenses, _) {
+                      final groupExpenses = expenses
+                          .where((e) => e.groupId == groupId)
+                          .toList();
+                      return ExpenseCategoryScreen(
+                        groupId: groupId,
+                        expenses: groupExpenses,
+                        onExpenseTap: (expense) => context.go(
+                          '/groups/$groupId/expenses/${expense.id}',
+                        ),
+                      );
+                    },
+                  );
+                },
+              ),
+              GoRoute(
+                path: 'budget',
+                name: 'monthly-budget',
+                builder: (context, state) {
+                  final groupId = state.pathParameters['groupId']!;
+                  return _GroupScopeConsumer(
+                    builder: (context, ref) {
+                      final group =
+                          ref.watch(groupProvider).findGroupById(groupId);
+                      return ValueListenableBuilder<List<Expense>>(
+                        valueListenable: _demoExpensesNotifier,
+                        builder: (context, expenses, _) {
+                          final groupExpenses = expenses
+                              .where((e) => e.groupId == groupId)
+                              .toList();
+                          return MonthlyBudgetScreen(
+                            groupId: groupId,
+                            group: group,
+                            expenses: groupExpenses,
+                          );
+                        },
+                      );
+                    },
                   );
                 },
               ),
