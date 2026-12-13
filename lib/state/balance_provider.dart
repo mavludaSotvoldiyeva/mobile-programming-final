@@ -1,3 +1,5 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../models/expense.dart';
 import '../models/repayment.dart';
 import '../models/roommate.dart';
@@ -120,4 +122,51 @@ int debtBetween(
     }
   }
   return 0;
+}
+
+/// Riverpod state for repayments. Balances and debts are never stored:
+/// screens derive them from expenses plus this list with the functions above.
+class BalanceNotifier extends Notifier<List<Repayment>> {
+  @override
+  List<Repayment> build() => const [];
+
+  /// Adds [repayment] if the payer really owes the receiver at least that
+  /// much, using the group's [expenses] and the repayments already recorded.
+  /// Throws [ArgumentError] otherwise, so the ledger never goes wrong.
+  void addRepayment(Repayment repayment, {required List<Expense> expenses}) {
+    if (state.any((existing) => existing.id == repayment.id)) {
+      throw ArgumentError('A repayment with this ID already exists.');
+    }
+    final debts = calculatePairwiseDebts(
+      groupId: repayment.groupId,
+      expenses: expenses,
+      repayments: state,
+    );
+    final owed = debtBetween(
+      debts,
+      repayment.fromMemberId,
+      repayment.toMemberId,
+    );
+    if (repayment.amountUzs > owed) {
+      throw ArgumentError('The repayment is larger than the current debt.');
+    }
+    state = [...state, repayment];
+  }
+
+  /// Deletes a repayment, which brings the debt it paid back.
+  void removeRepayment(String repaymentId) {
+    state = state.where((repayment) => repayment.id != repaymentId).toList();
+  }
+}
+
+final balanceProvider = NotifierProvider<BalanceNotifier, List<Repayment>>(
+  BalanceNotifier.new,
+);
+
+/// Finds a repayment by ID, or null when it does not exist.
+Repayment? findRepayment(List<Repayment> repayments, String repaymentId) {
+  for (final repayment in repayments) {
+    if (repayment.id == repaymentId) return repayment;
+  }
+  return null;
 }

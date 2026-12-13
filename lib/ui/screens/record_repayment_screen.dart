@@ -105,7 +105,14 @@ class _RecordRepaymentScreenState extends State<RecordRepaymentScreen> {
       methodNote: _method,
       createdAt: now,
     );
-    widget.onRepaymentRecorded?.call(repayment);
+    try {
+      widget.onRepaymentRecorded?.call(repayment);
+    } on ArgumentError catch (error) {
+      // The ledger refused it, e.g. the debt changed while the form was open.
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('${error.message}')));
+      return;
+    }
     final router = GoRouter.maybeOf(context);
     if (router == null) return;
     if (router.canPop()) {
