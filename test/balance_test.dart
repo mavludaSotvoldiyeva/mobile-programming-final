@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:split_split/app_router.dart';
 import 'package:split_split/models/expense.dart';
@@ -8,7 +9,10 @@ import 'package:split_split/models/repayment.dart';
 import 'package:split_split/models/roommate.dart';
 import 'package:split_split/state/balance_provider.dart';
 import 'package:split_split/ui/screens/balances_overview_screen.dart';
+import 'package:split_split/ui/screens/export_settlement_screen.dart';
+import 'package:split_split/ui/screens/member_balance_ledger_screen.dart';
 import 'package:split_split/ui/screens/record_repayment_screen.dart';
+import 'package:split_split/ui/screens/repayment_detail_screen.dart';
 import 'package:split_split/ui/screens/repayment_history_screen.dart';
 import 'package:split_split/ui/screens/settle_up_list_screen.dart';
 
@@ -434,9 +438,11 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      MaterialApp.router(
-        routerConfig: createAppRouter(
-          initialLocation: '/groups/chilonzor-flat-42/settle-up',
+      ProviderScope(
+        child: MaterialApp.router(
+          routerConfig: createAppRouter(
+            initialLocation: '/groups/chilonzor-flat-42/settle-up',
+          ),
         ),
       ),
     );
@@ -455,5 +461,243 @@ void main() {
     await tester.tap(find.byTooltip('Repayment history'));
     await tester.pumpAndSettle();
     expect(find.text('Nurlan paid Komil'), findsOneWidget);
+
+    // Deleting the repayment from its detail screen brings the debt back.
+    await tester.tap(find.text('Nurlan paid Komil'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete and revert'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('No repayments recorded yet.'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Nurlan owes Komil'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Export for Telegram'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('- Nurlan pays Komil 50,000 UZS'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('balance ledger route shows a roommate breakdown', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp.router(
+          routerConfig: createAppRouter(
+            initialLocation: '/groups/chilonzor-flat-42/balances/member-1',
+          ),
+        ),
+      ),
+    );
+    // Komil paid 200,000; his share of both demo expenses is 80,000.
+    expect(find.text('Komil'), findsOneWidget);
+    expect(find.text('+120,000 UZS'), findsWidgets);
+    expect(find.text('-80,000 UZS'), findsOneWidget);
+  });
+
+  group('BalanceNotifier', () {
+    final expenses = [
+      Expense(
+        id: 'exp-1',
+        groupId: 'flat-1',
+        title: 'Groceries',
+        amountUzs: 200000,
+        category: ExpenseCategory.groceries,
+        paidBy: 'a',
+        sharedWith: const ['a', 'b', 'c', 'd'],
+        createdAt: DateTime.utc(2026, 12, 1),
+      ),
+    ];
+
+    test('records valid repayments and deletes them again', () {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      final notifier = container.read(balanceProvider.notifier);
+
+      notifier.addRepayment(
+        repayment(groupId: 'flat-1', from: 'b', to: 'a'),
+        expenses: expenses,
+      );
+      expect(container.read(balanceProvider).length, 1);
+      final debts = calculatePairwiseDebts(
+        groupId: 'flat-1',
+        expenses: expenses,
+        repayments: container.read(balanceProvider),
+      );
+      expect(debtBetween(debts, 'b', 'a'), 0);
+
+      notifier.removeRepayment('payment-1');
+      expect(container.read(balanceProvider), isEmpty);
+    });
+
+    test('rejects overpayments, unowed payments and duplicate IDs', () {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      final notifier = container.read(balanceProvider.notifier);
+
+      expect(
+        () => notifier.addRepayment(
+          repayment(groupId: 'flat-1', from: 'b', to: 'a', amount: 50001),
+          expenses: expenses,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => notifier.addRepayment(
+          repayment(groupId: 'flat-1', from: 'a', to: 'b'),
+          expenses: expenses,
+        ),
+        throwsArgumentError,
+      );
+      notifier.addRepayment(
+        repayment(groupId: 'flat-1', from: 'b', to: 'a', amount: 20000),
+        expenses: expenses,
+      );
+      expect(
+        () => notifier.addRepayment(
+          repayment(groupId: 'flat-1', from: 'c', to: 'a', amount: 1000),
+          expenses: expenses,
+        ),
+        throwsArgumentError,
+        reason: 'payment-1 is already used',
+      );
+      expect(container.read(balanceProvider).length, 1);
+    });
+  });
+
+  testWidgets('repayment detail shows the receipt and confirms deletion', (
+    tester,
+  ) async {
+    String? deletedId;
+    final record = repayment(groupId: 'flat-1');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: RepaymentDetailScreen(
+          groupId: 'flat-1',
+          repaymentId: record.id,
+          repayment: record,
+          memberNames: const {'a': 'Nurlan', 'b': 'Komil'},
+          onDeleteRepayment: (id) => deletedId = id,
+        ),
+      ),
+    );
+    expect(find.text('50,000 UZS'), findsOneWidget);
+    expect(find.text('Komil'), findsOneWidget);
+    expect(find.text('Cash'), findsOneWidget);
+
+    await tester.tap(find.text('Delete and revert'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(deletedId, isNull);
+
+    await tester.tap(find.text('Delete and revert'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    expect(deletedId, 'payment-1');
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: RepaymentDetailScreen(groupId: 'flat-1', repaymentId: 'gone'),
+      ),
+    );
+    expect(find.textContaining('Repayment not found.'), findsOneWidget);
+  });
+
+  testWidgets('member ledger explains the net balance and lists debts', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: MemberBalanceLedgerScreen(
+          groupId: 'flat-1',
+          memberId: 'b',
+          summary: BalanceSummary(
+            groupId: 'flat-1',
+            memberId: 'b',
+            memberName: 'Komil',
+            totalPaidUzs: 0,
+            totalShareUzs: 50000,
+            repaymentsSentUzs: 20000,
+          ),
+          debts: [
+            PairwiseDebt(
+              groupId: 'flat-1',
+              fromMemberId: 'b',
+              toMemberId: 'a',
+              amountUzs: 30000,
+            ),
+          ],
+          memberNames: {'a': 'Nurlan', 'b': 'Komil'},
+        ),
+      ),
+    );
+    expect(find.text('To pay'), findsOneWidget);
+    expect(find.text('-30,000 UZS'), findsNWidgets(2));
+    expect(find.text('-50,000 UZS'), findsOneWidget);
+    expect(find.text('+20,000 UZS'), findsOneWidget);
+    expect(find.text('Komil owes Nurlan'), findsOneWidget);
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: MemberBalanceLedgerScreen(groupId: 'flat-1', memberId: 'x'),
+      ),
+    );
+    expect(find.text('This roommate is not in the group.'), findsOneWidget);
+  });
+
+  test('settlement export text lists balances and who pays whom', () {
+    final text = ExportSettlementScreen.buildText(
+      groupName: 'Flat 1',
+      balances: const [
+        BalanceSummary(
+          groupId: 'flat-1',
+          memberId: 'a',
+          memberName: 'Nurlan',
+          totalPaidUzs: 100000,
+          totalShareUzs: 50000,
+        ),
+        BalanceSummary(
+          groupId: 'flat-1',
+          memberId: 'b',
+          memberName: 'Komil',
+          totalPaidUzs: 0,
+          totalShareUzs: 50000,
+        ),
+      ],
+      debts: const [debtBA],
+      memberNames: const {'a': 'Nurlan', 'b': 'Komil'},
+      generatedAt: DateTime(2026, 12, 13, 9, 30),
+    );
+    expect(
+      text,
+      'SplitSplit settlement: Flat 1\n'
+      'Generated: 2026-12-13 09:30\n'
+      '\n'
+      'Net balances:\n'
+      '- Nurlan: +50,000 UZS (to receive)\n'
+      '- Komil: -50,000 UZS (to pay)\n'
+      '\n'
+      'Who pays whom:\n'
+      '- Komil pays Nurlan 50,000 UZS\n'
+      '\n'
+      'Payments happen outside SplitSplit (cash, Click or Payme).',
+    );
+    expect(
+      ExportSettlementScreen.buildText(
+        groupName: 'Flat 1',
+        balances: const [],
+        debts: const [],
+        memberNames: const {},
+        generatedAt: DateTime(2026, 12, 13),
+      ),
+      contains('Everyone is settled up.'),
+    );
   });
 }

@@ -21,13 +21,16 @@ import 'ui/screens/edit_member_screen.dart';
 import 'ui/screens/expense_detail_screen.dart';
 import 'ui/screens/expense_list_screen.dart';
 import 'ui/screens/expense_templates_api_screen.dart';
+import 'ui/screens/export_settlement_screen.dart';
 import 'ui/screens/group_activity_log_screen.dart';
 import 'ui/screens/group_archive_screen.dart';
 import 'ui/screens/group_dashboard_screen.dart';
+import 'ui/screens/member_balance_ledger_screen.dart';
 import 'ui/screens/member_profile_screen.dart';
 import 'ui/screens/members_list_screen.dart';
 import 'ui/screens/my_groups_list_screen.dart';
 import 'ui/screens/record_repayment_screen.dart';
+import 'ui/screens/repayment_detail_screen.dart';
 import 'ui/screens/repayment_history_screen.dart';
 import 'ui/screens/settle_up_list_screen.dart';
 import 'ui/screens/welcome_splash_screen.dart';
@@ -102,14 +105,20 @@ final ValueNotifier<List<Expense>> _demoExpensesNotifier =
   ),
 ]);
 
-final ValueNotifier<List<Repayment>> _demoRepaymentsNotifier =
-    ValueNotifier<List<Repayment>>([]);
-
-// Rebuilds balance screens when expenses or repayments change.
+// Repayments live in balanceProvider (Riverpod). Expenses and roommates are
+// still in the demo notifiers above, so balance screens listen to both.
 final Listenable _ledgerListenable = Listenable.merge([
   _demoExpensesNotifier,
-  _demoRepaymentsNotifier,
+  _demoRoommatesNotifier,
 ]);
+
+Widget _ledgerView(Widget Function(BuildContext context, WidgetRef ref) build) {
+  return ListenableBuilder(
+    listenable: _ledgerListenable,
+    builder: (context, _) =>
+        Consumer(builder: (context, ref, _) => build(context, ref)),
+  );
+}
 
 List<Roommate> _groupRoommates(String groupId) =>
     _demoRoommates.where((r) => r.groupId == groupId).toList();
@@ -118,10 +127,21 @@ Map<String, String> _memberNames(String groupId) => {
   for (final roommate in _groupRoommates(groupId)) roommate.id: roommate.name,
 };
 
-List<PairwiseDebt> _groupDebts(String groupId) => calculatePairwiseDebts(
+List<PairwiseDebt> _groupDebts(String groupId, List<Repayment> repayments) =>
+    calculatePairwiseDebts(
+      groupId: groupId,
+      expenses: _demoExpensesNotifier.value,
+      repayments: repayments,
+    );
+
+List<BalanceSummary> _groupBalances(
+  String groupId,
+  List<Repayment> repayments,
+) => calculateBalances(
   groupId: groupId,
+  roommates: _demoRoommates,
   expenses: _demoExpensesNotifier.value,
-  repayments: _demoRepaymentsNotifier.value,
+  repayments: repayments,
 );
 
 Expense? _findExpense(List<Expense> expenses, String expenseId) {
@@ -443,15 +463,12 @@ GoRoute(
                 name: 'balances',
                 builder: (context, state) {
                   final groupId = state.pathParameters['groupId']!;
-                  return ListenableBuilder(
-                    listenable: _ledgerListenable,
-                    builder: (context, _) => BalancesOverviewScreen(
+                  return _ledgerView(
+                    (context, ref) => BalancesOverviewScreen(
                       groupId: groupId,
-                      balances: calculateBalances(
-                        groupId: groupId,
-                        roommates: _demoRoommates,
-                        expenses: _demoExpensesNotifier.value,
-                        repayments: _demoRepaymentsNotifier.value,
+                      balances: _groupBalances(
+                        groupId,
+                        ref.watch(balanceProvider),
                       ),
                       onMemberTap: (memberId) =>
                           context.go('/groups/$groupId/balances/$memberId'),
@@ -465,12 +482,18 @@ GoRoute(
                     builder: (context, state) {
                       final groupId = state.pathParameters['groupId']!;
                       final memberId = state.pathParameters['memberId']!;
-                      return _RoutePlaceholderScreen(
-                        title: 'Member Balance Ledger',
-                        routeLabel: '/groups/$groupId/balances/$memberId',
-                        groupId: groupId,
-                        itemId: memberId,
-                      );
+                      return _ledgerView((context, ref) {
+                        final repayments = ref.watch(balanceProvider);
+                        final summaries = _groupBalances(groupId, repayments)
+                            .where((b) => b.memberId == memberId);
+                        return MemberBalanceLedgerScreen(
+                          groupId: groupId,
+                          memberId: memberId,
+                          summary: summaries.isEmpty ? null : summaries.first,
+                          debts: _groupDebts(groupId, repayments),
+                          memberNames: _memberNames(groupId),
+                        );
+                      });
                     },
                   ),
                 ],
@@ -480,11 +503,10 @@ GoRoute(
                 name: 'settle-up',
                 builder: (context, state) {
                   final groupId = state.pathParameters['groupId']!;
-                  return ListenableBuilder(
-                    listenable: _ledgerListenable,
-                    builder: (context, _) => SettleUpListScreen(
+                  return _ledgerView(
+                    (context, ref) => SettleUpListScreen(
                       groupId: groupId,
-                      debts: _groupDebts(groupId),
+                      debts: _groupDebts(groupId, ref.watch(balanceProvider)),
                       memberNames: _memberNames(groupId),
                       onRecordRepayment: () =>
                           context.push('/groups/$groupId/settle-up/record'),
@@ -500,6 +522,8 @@ GoRoute(
                       ),
                       onOpenHistory: () =>
                           context.push('/groups/$groupId/repayments'),
+                      onExport: () =>
+                          context.push('/groups/$groupId/settle-up/export'),
                     ),
                   );
                 },
@@ -510,19 +534,21 @@ GoRoute(
                     builder: (context, state) {
                       final groupId = state.pathParameters['groupId']!;
                       final query = state.uri.queryParameters;
-                      return RecordRepaymentScreen(
-                        groupId: groupId,
-                        roommates: _groupRoommates(groupId),
-                        debts: _groupDebts(groupId),
-                        initialFromId: query['from'],
-                        initialToId: query['to'],
-                        initialAmountUzs: int.tryParse(query['amount'] ?? ''),
-                        onRepaymentRecorded: (repayment) {
-                          _demoRepaymentsNotifier.value = [
-                            ..._demoRepaymentsNotifier.value,
-                            repayment,
-                          ];
-                        },
+                      return _ledgerView(
+                        (context, ref) => RecordRepaymentScreen(
+                          groupId: groupId,
+                          roommates: _groupRoommates(groupId),
+                          debts: _groupDebts(groupId, ref.watch(balanceProvider)),
+                          initialFromId: query['from'],
+                          initialToId: query['to'],
+                          initialAmountUzs: int.tryParse(query['amount'] ?? ''),
+                          onRepaymentRecorded: (repayment) => ref
+                              .read(balanceProvider.notifier)
+                              .addRepayment(
+                                repayment,
+                                expenses: _demoExpensesNotifier.value,
+                              ),
+                        ),
                       );
                     },
                   ),
@@ -531,11 +557,19 @@ GoRoute(
                     name: 'export-settlement',
                     builder: (context, state) {
                       final groupId = state.pathParameters['groupId']!;
-                      return _RoutePlaceholderScreen(
-                        title: 'Export Settlement',
-                        routeLabel: '/groups/$groupId/settle-up/export',
-                        groupId: groupId,
-                      );
+                      return _ledgerView((context, ref) {
+                        final repayments = ref.watch(balanceProvider);
+                        final group = ref
+                            .watch(groupProvider)
+                            .findGroupById(groupId);
+                        return ExportSettlementScreen(
+                          groupId: groupId,
+                          groupName: group?.name ?? 'Apartment group',
+                          balances: _groupBalances(groupId, repayments),
+                          debts: _groupDebts(groupId, repayments),
+                          memberNames: _memberNames(groupId),
+                        );
+                      });
                     },
                   ),
                 ],
@@ -545,11 +579,10 @@ GoRoute(
                 name: 'repayments',
                 builder: (context, state) {
                   final groupId = state.pathParameters['groupId']!;
-                  return ValueListenableBuilder<List<Repayment>>(
-                    valueListenable: _demoRepaymentsNotifier,
-                    builder: (context, repayments, _) => RepaymentHistoryScreen(
+                  return _ledgerView(
+                    (context, ref) => RepaymentHistoryScreen(
                       groupId: groupId,
-                      repayments: repayments,
+                      repayments: ref.watch(balanceProvider),
                       memberNames: _memberNames(groupId),
                       onRepaymentTap: (repayment) => context.push(
                         '/groups/$groupId/repayments/${repayment.id}',
@@ -564,11 +597,19 @@ GoRoute(
                     builder: (context, state) {
                       final groupId = state.pathParameters['groupId']!;
                       final repaymentId = state.pathParameters['repaymentId']!;
-                      return _RoutePlaceholderScreen(
-                        title: 'Repayment Detail',
-                        routeLabel: '/groups/$groupId/repayments/$repaymentId',
-                        groupId: groupId,
-                        itemId: repaymentId,
+                      return _ledgerView(
+                        (context, ref) => RepaymentDetailScreen(
+                          groupId: groupId,
+                          repaymentId: repaymentId,
+                          repayment: findRepayment(
+                            ref.watch(balanceProvider),
+                            repaymentId,
+                          ),
+                          memberNames: _memberNames(groupId),
+                          onDeleteRepayment: (id) => ref
+                              .read(balanceProvider.notifier)
+                              .removeRepayment(id),
+                        ),
                       );
                     },
                   ),
@@ -804,13 +845,11 @@ class _RoutePlaceholderScreen extends StatelessWidget {
   final String title;
   final String routeLabel;
   final String? groupId;
-  final String? itemId;
 
   const _RoutePlaceholderScreen({
     required this.title,
     required this.routeLabel,
     this.groupId,
-    this.itemId,
   });
 
   @override
@@ -847,10 +886,6 @@ class _RoutePlaceholderScreen extends StatelessWidget {
                 if (groupId != null) ...[
                   const SizedBox(height: 4),
                   Text('Group ID: $groupId'),
-                ],
-                if (itemId != null) ...[
-                  const SizedBox(height: 4),
-                  Text('Item ID: $itemId'),
                 ],
                 const SizedBox(height: 20),
                 OutlinedButton.icon(
