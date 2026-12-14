@@ -3,7 +3,9 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:split_split/app_router.dart';
+import 'package:split_split/data/repayment_storage_service.dart';
 import 'package:split_split/models/expense.dart';
 import 'package:split_split/models/repayment.dart';
 import 'package:split_split/models/roommate.dart';
@@ -699,5 +701,55 @@ void main() {
       ),
       contains('Everyone is settled up.'),
     );
+  });
+
+  group('RepaymentStorageService', () {
+    const key = RepaymentStorageService.storageKey;
+
+    test('returns an empty list when nothing is saved', () async {
+      SharedPreferences.setMockInitialValues({});
+      expect(await RepaymentStorageService().loadRepayments(), isEmpty);
+    });
+
+    test('saves and loads repayments with the same values', () async {
+      SharedPreferences.setMockInitialValues({});
+      final storage = RepaymentStorageService();
+      await storage.saveRepayments([
+        repayment(),
+        repayment(id: 'payment-2', from: 'c', amount: 1),
+      ]);
+
+      // A new service instance reads what the first one saved.
+      final loaded = await RepaymentStorageService().loadRepayments();
+      expect(loaded.map((r) => r.toJson()).toList(), [
+        repayment().toJson(),
+        repayment(id: 'payment-2', from: 'c', amount: 1).toJson(),
+      ]);
+
+      await storage.saveRepayments(const []);
+      expect(await storage.loadRepayments(), isEmpty);
+    });
+
+    test('rejects broken saved data instead of dropping it', () async {
+      final storage = RepaymentStorageService();
+
+      SharedPreferences.setMockInitialValues({key: 'not json'});
+      await expectLater(storage.loadRepayments(), throwsFormatException);
+
+      SharedPreferences.setMockInitialValues({key: '{"id": "x"}'});
+      await expectLater(storage.loadRepayments(), throwsFormatException);
+
+      final fractional = repayment().toJson()..['amountUzs'] = 50000.5;
+      SharedPreferences.setMockInitialValues({
+        key: jsonEncode([fractional]),
+      });
+      await expectLater(storage.loadRepayments(), throwsFormatException);
+
+      final selfPayment = repayment().toJson()..['toMemberId'] = 'b';
+      SharedPreferences.setMockInitialValues({
+        key: jsonEncode([selfPayment]),
+      });
+      await expectLater(storage.loadRepayments(), throwsFormatException);
+    });
   });
 }
