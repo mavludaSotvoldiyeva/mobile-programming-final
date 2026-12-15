@@ -1,8 +1,131 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/currency_api_service.dart';
+import '../data/member_storage_service.dart';
 import '../models/expense.dart';
 import '../models/roommate.dart';
+
+// ---------------- Roommates (Screens 22-25) ----------------
+
+/// The 4 demo roommates of "Chilonzor Student Flat #42", used on first launch.
+const List<Roommate> demoRoommates = [
+  Roommate(
+    id: 'member-1',
+    groupId: 'chilonzor-flat-42',
+    name: 'Komil',
+    telegramUsername: 'komil_q',
+    roomNote: 'Room A',
+  ),
+  Roommate(
+    id: 'member-2',
+    groupId: 'chilonzor-flat-42',
+    name: 'Mavluda',
+    telegramUsername: 'mavluda_s',
+    roomNote: 'Room B',
+  ),
+  Roommate(
+    id: 'member-3',
+    groupId: 'chilonzor-flat-42',
+    name: 'Nurlan',
+    telegramUsername: 'nurlan_m',
+    roomNote: 'Room C',
+  ),
+  Roommate(
+    id: 'member-4',
+    groupId: 'chilonzor-flat-42',
+    name: 'Dilnavoz',
+    telegramUsername: 'dilnavoz_s',
+    roomNote: 'Room D',
+  ),
+];
+
+/// Storage used by [MemberNotifier]. Tests override it with a fake.
+final memberStorageProvider = Provider<MemberStorageService>(
+  (ref) => MemberStorageService(),
+);
+
+/// Holds every roommate of every group and saves each change on the phone.
+/// Flow: start with demo roommates -> load the saved list -> after every
+/// add / edit / remove, save the whole list again.
+/// Owned by Member 4 (Dilnavoz Sultonova).
+class MemberNotifier extends Notifier<List<Roommate>> {
+  /// True once the user changed something, so a slow load cannot
+  /// overwrite their change with older saved data.
+  bool _changedBeforeLoad = false;
+
+  @override
+  List<Roommate> build() {
+    _changedBeforeLoad = false;
+    _loadSaved();
+    return demoRoommates;
+  }
+
+  Future<void> _loadSaved() async {
+    final storage = ref.read(memberStorageProvider);
+    try {
+      final saved = await storage.loadMembers();
+      if (!ref.mounted || _changedBeforeLoad) return;
+      if (saved == null) {
+        // First launch: save the demo roommates right away.
+        await storage.saveMembers(state);
+      } else {
+        state = saved;
+      }
+    } catch (error) {
+      // Storage unavailable or damaged: keep the demo roommates.
+      debugPrint('Could not load roommates: $error');
+    }
+  }
+
+  void addMember(Roommate roommate) {
+    _setAndSave([...state, roommate]);
+  }
+
+  void updateMember(Roommate updated) {
+    _setAndSave([
+      for (final roommate in state)
+        roommate.id == updated.id ? updated : roommate,
+    ]);
+  }
+
+  void removeMember(String memberId) {
+    _setAndSave(state.where((roommate) => roommate.id != memberId).toList());
+  }
+
+  void _setAndSave(List<Roommate> next) {
+    _changedBeforeLoad = true;
+    state = next;
+    _save(next);
+  }
+
+  Future<void> _save(List<Roommate> roommates) async {
+    try {
+      await ref.read(memberStorageProvider).saveMembers(roommates);
+    } catch (error) {
+      debugPrint('Could not save roommates: $error');
+    }
+  }
+}
+
+final memberProvider = NotifierProvider<MemberNotifier, List<Roommate>>(
+  MemberNotifier.new,
+);
+
+/// Roommates that belong to [groupId].
+List<Roommate> roommatesInGroup(List<Roommate> roommates, String groupId) {
+  return roommates.where((roommate) => roommate.groupId == groupId).toList();
+}
+
+/// Finds one roommate by id, or null when it does not exist.
+Roommate? findRoommate(List<Roommate> roommates, String memberId) {
+  for (final roommate in roommates) {
+    if (roommate.id == memberId) return roommate;
+  }
+  return null;
+}
+
+// ---------------- REST API (Screens 26-28) ----------------
 
 /// Single shared REST client. Tests override this with a fake service.
 final currencyApiServiceProvider = Provider<CurrencyApiService>(

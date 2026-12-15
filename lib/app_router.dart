@@ -39,47 +39,7 @@ import 'ui/screens/expense_category_screen.dart';
 import 'ui/screens/expense_search_screen.dart';
 import 'ui/screens/monthly_budget_screen.dart';
 
-final ValueNotifier<List<Roommate>> _demoRoommatesNotifier =
-    ValueNotifier<List<Roommate>>([
-  const Roommate(
-    id: 'member-1',
-    groupId: 'chilonzor-flat-42',
-    name: 'Komil',
-    telegramUsername: 'komil_q',
-    roomNote: 'Room A',
-  ),
-  const Roommate(
-    id: 'member-2',
-    groupId: 'chilonzor-flat-42',
-    name: 'Mavluda',
-    telegramUsername: 'mavluda_s',
-    roomNote: 'Room B',
-  ),
-  const Roommate(
-    id: 'member-3',
-    groupId: 'chilonzor-flat-42',
-    name: 'Nurlan',
-    telegramUsername: 'nurlan_m',
-    roomNote: 'Room C',
-  ),
-  const Roommate(
-    id: 'member-4',
-    groupId: 'chilonzor-flat-42',
-    name: 'Dilnavoz',
-    telegramUsername: 'dilnavoz_s',
-    roomNote: 'Room D',
-  ),
-]);
-
-/// Current roommates list (kept as a getter so existing screens still work).
-List<Roommate> get _demoRoommates => _demoRoommatesNotifier.value;
-
-Roommate? _findRoommate(List<Roommate> roommates, String memberId) {
-  for (final roommate in roommates) {
-    if (roommate.id == memberId) return roommate;
-  }
-  return null;
-}
+// Roommates live in memberProvider (Riverpod, saved with shared_preferences).
 
 final ValueNotifier<List<Expense>> _demoExpensesNotifier =
     ValueNotifier<List<Expense>>([
@@ -105,12 +65,10 @@ final ValueNotifier<List<Expense>> _demoExpensesNotifier =
   ),
 ]);
 
-// Repayments live in balanceProvider (Riverpod). Expenses and roommates are
-// still in the demo notifiers above, so balance screens listen to both.
-final Listenable _ledgerListenable = Listenable.merge([
-  _demoExpensesNotifier,
-  _demoRoommatesNotifier,
-]);
+// Repayments live in balanceProvider and roommates in memberProvider
+// (Riverpod). Expenses are still in the demo notifier above, so balance
+// screens listen to it.
+final Listenable _ledgerListenable = _demoExpensesNotifier;
 
 Widget _ledgerView(Widget Function(BuildContext context, WidgetRef ref) build) {
   return ListenableBuilder(
@@ -120,12 +78,23 @@ Widget _ledgerView(Widget Function(BuildContext context, WidgetRef ref) build) {
   );
 }
 
-List<Roommate> _groupRoommates(String groupId) =>
-    _demoRoommates.where((r) => r.groupId == groupId).toList();
+/// Roommates of [groupId]; watching memberProvider rebuilds the screen
+/// whenever a roommate is added, edited or removed.
+List<Roommate> _groupRoommates(WidgetRef ref, String groupId) =>
+    roommatesInGroup(ref.watch(memberProvider), groupId);
 
-Map<String, String> _memberNames(String groupId) => {
-  for (final roommate in _groupRoommates(groupId)) roommate.id: roommate.name,
+Map<String, String> _memberNames(WidgetRef ref, String groupId) => {
+  for (final roommate in _groupRoommates(ref, groupId))
+    roommate.id: roommate.name,
 };
+
+/// Keeps the group's memberCount in sync after a roommate change.
+void _syncMemberCount(WidgetRef ref, String groupId) {
+  final count = roommatesInGroup(ref.read(memberProvider), groupId).length;
+  ref
+      .read(groupProvider.notifier)
+      .updateGroupTotals(groupId: groupId, memberCount: count);
+}
 
 List<PairwiseDebt> _groupDebts(String groupId, List<Repayment> repayments) =>
     calculatePairwiseDebts(
@@ -135,11 +104,12 @@ List<PairwiseDebt> _groupDebts(String groupId, List<Repayment> repayments) =>
     );
 
 List<BalanceSummary> _groupBalances(
+  WidgetRef ref,
   String groupId,
   List<Repayment> repayments,
 ) => calculateBalances(
   groupId: groupId,
-  roommates: _demoRoommates,
+  roommates: ref.watch(memberProvider),
   expenses: _demoExpensesNotifier.value,
   repayments: repayments,
 );
@@ -305,18 +275,17 @@ GoRouter createAppRouter({
                     name: 'add-expense',
                     builder: (context, state) {
                       final groupId = state.pathParameters['groupId']!;
-                      final groupRoommates = _demoRoommates
-                          .where((r) => r.groupId == groupId)
-                          .toList();
-                      return AddExpenseScreen(
-                        groupId: groupId,
-                        roommates: groupRoommates,
-                        onExpenseAdded: (newExpense) {
-                          _demoExpensesNotifier.value = [
-                            newExpense,
-                            ..._demoExpensesNotifier.value,
-                          ];
-                        },
+                      return _GroupScopeConsumer(
+                        builder: (context, ref) => AddExpenseScreen(
+                          groupId: groupId,
+                          roommates: _groupRoommates(ref, groupId),
+                          onExpenseAdded: (newExpense) {
+                            _demoExpensesNotifier.value = [
+                              newExpense,
+                              ..._demoExpensesNotifier.value,
+                            ];
+                          },
+                        ),
                       );
                     },
                   ),
@@ -348,18 +317,16 @@ GoRoute(
                     builder: (context, state) {
                       final groupId = state.pathParameters['groupId']!;
                       final expenseId = state.pathParameters['expenseId']!;
-                      final groupRoommates = _demoRoommates
-                          .where((r) => r.groupId == groupId)
-                          .toList();
                       return ValueListenableBuilder<List<Expense>>(
                         valueListenable: _demoExpensesNotifier,
-                        builder: (context, expenses, _) {
+                        builder: (context, expenses, _) => _GroupScopeConsumer(
+                          builder: (context, ref) {
                           final expense = _findExpense(expenses, expenseId);
                           return ExpenseDetailScreen(
                             groupId: groupId,
                             expenseId: expenseId,
                             expense: expense,
-                            roommates: groupRoommates,
+                            roommates: _groupRoommates(ref, groupId),
                             onEditTap: () => context.go(
                               '/groups/$groupId/expenses/$expenseId/edit',
                             ),
@@ -370,7 +337,8 @@ GoRoute(
                                       .toList();
                             },
                           );
-                        },
+                          },
+                        ),
                       );
                     },
                     routes: [
@@ -384,14 +352,12 @@ GoRoute(
                             _demoExpensesNotifier.value,
                             expenseId,
                           );
-                          final groupRoommates = _demoRoommates
-                              .where((r) => r.groupId == groupId)
-                              .toList();
-                          return EditExpenseScreen(
+                          return _GroupScopeConsumer(
+                            builder: (context, ref) => EditExpenseScreen(
                             groupId: groupId,
                             expenseId: expenseId,
                             initialExpense: expense,
-                            roommates: groupRoommates,
+                            roommates: _groupRoommates(ref, groupId),
                             onExpenseUpdated: (updatedExpense) {
                               final existing = _demoExpensesNotifier.value;
                               final index = existing.indexWhere(
@@ -403,6 +369,7 @@ GoRoute(
                                 _demoExpensesNotifier.value = copy;
                               }
                             },
+                            ),
                           );
                         },
                       ),
@@ -467,6 +434,7 @@ GoRoute(
                     (context, ref) => BalancesOverviewScreen(
                       groupId: groupId,
                       balances: _groupBalances(
+                        ref,
                         groupId,
                         ref.watch(balanceProvider),
                       ),
@@ -484,14 +452,14 @@ GoRoute(
                       final memberId = state.pathParameters['memberId']!;
                       return _ledgerView((context, ref) {
                         final repayments = ref.watch(balanceProvider);
-                        final summaries = _groupBalances(groupId, repayments)
+                        final summaries = _groupBalances(ref, groupId, repayments)
                             .where((b) => b.memberId == memberId);
                         return MemberBalanceLedgerScreen(
                           groupId: groupId,
                           memberId: memberId,
                           summary: summaries.isEmpty ? null : summaries.first,
                           debts: _groupDebts(groupId, repayments),
-                          memberNames: _memberNames(groupId),
+                          memberNames: _memberNames(ref, groupId),
                         );
                       });
                     },
@@ -507,7 +475,7 @@ GoRoute(
                     (context, ref) => SettleUpListScreen(
                       groupId: groupId,
                       debts: _groupDebts(groupId, ref.watch(balanceProvider)),
-                      memberNames: _memberNames(groupId),
+                      memberNames: _memberNames(ref, groupId),
                       onRecordRepayment: () =>
                           context.push('/groups/$groupId/settle-up/record'),
                       onDebtTap: (debt) => context.push(
@@ -537,7 +505,7 @@ GoRoute(
                       return _ledgerView(
                         (context, ref) => RecordRepaymentScreen(
                           groupId: groupId,
-                          roommates: _groupRoommates(groupId),
+                          roommates: _groupRoommates(ref, groupId),
                           debts: _groupDebts(groupId, ref.watch(balanceProvider)),
                           initialFromId: query['from'],
                           initialToId: query['to'],
@@ -565,9 +533,9 @@ GoRoute(
                         return ExportSettlementScreen(
                           groupId: groupId,
                           groupName: group?.name ?? 'Apartment group',
-                          balances: _groupBalances(groupId, repayments),
+                          balances: _groupBalances(ref, groupId, repayments),
                           debts: _groupDebts(groupId, repayments),
-                          memberNames: _memberNames(groupId),
+                          memberNames: _memberNames(ref, groupId),
                         );
                       });
                     },
@@ -583,7 +551,7 @@ GoRoute(
                     (context, ref) => RepaymentHistoryScreen(
                       groupId: groupId,
                       repayments: ref.watch(balanceProvider),
-                      memberNames: _memberNames(groupId),
+                      memberNames: _memberNames(ref, groupId),
                       onRepaymentTap: (repayment) => context.push(
                         '/groups/$groupId/repayments/${repayment.id}',
                       ),
@@ -605,7 +573,7 @@ GoRoute(
                             ref.watch(balanceProvider),
                             repaymentId,
                           ),
-                          memberNames: _memberNames(groupId),
+                          memberNames: _memberNames(ref, groupId),
                           onDeleteRepayment: (id) => ref
                               .read(balanceProvider.notifier)
                               .removeRepayment(id),
@@ -620,21 +588,15 @@ GoRoute(
                 name: 'members',
                 builder: (context, state) {
                   final groupId = state.pathParameters['groupId']!;
-                  return ValueListenableBuilder<List<Roommate>>(
-                    valueListenable: _demoRoommatesNotifier,
-                    builder: (context, roommates, _) {
-                      final groupRoommates = roommates
-                          .where((r) => r.groupId == groupId)
-                          .toList();
-                      return MembersListScreen(
-                        groupId: groupId,
-                        roommates: groupRoommates,
-                        onAddMember: () =>
-                            context.go('/groups/$groupId/members/add'),
-                        onRoommateTap: (roommate) => context
-                            .go('/groups/$groupId/members/${roommate.id}'),
-                      );
-                    },
+                  return _GroupScopeConsumer(
+                    builder: (context, ref) => MembersListScreen(
+                      groupId: groupId,
+                      roommates: _groupRoommates(ref, groupId),
+                      onAddMember: () =>
+                          context.go('/groups/$groupId/members/add'),
+                      onRoommateTap: (roommate) => context
+                          .go('/groups/$groupId/members/${roommate.id}'),
+                    ),
                   );
                 },
                 routes: [
@@ -643,14 +605,16 @@ GoRoute(
                     name: 'add-member',
                     builder: (context, state) {
                       final groupId = state.pathParameters['groupId']!;
-                      return AddMemberScreen(
-                        groupId: groupId,
-                        onMemberAdded: (newRoommate) {
-                          _demoRoommatesNotifier.value = [
-                            ..._demoRoommatesNotifier.value,
-                            newRoommate,
-                          ];
-                        },
+                      return _GroupScopeConsumer(
+                        builder: (context, ref) => AddMemberScreen(
+                          groupId: groupId,
+                          onMemberAdded: (newRoommate) {
+                            ref
+                                .read(memberProvider.notifier)
+                                .addMember(newRoommate);
+                            _syncMemberCount(ref, groupId);
+                          },
+                        ),
                       );
                     },
                   ),
@@ -660,21 +624,17 @@ GoRoute(
                     builder: (context, state) {
                       final groupId = state.pathParameters['groupId']!;
                       final memberId = state.pathParameters['memberId']!;
-                      return ValueListenableBuilder<List<Roommate>>(
-                        valueListenable: _demoRoommatesNotifier,
-                        builder: (context, roommates, _) {
-                          return MemberProfileScreen(
-                            groupId: groupId,
-                            memberId: memberId,
-                            roommate: _findRoommate(roommates, memberId),
-                            onRemoveMember: (id) {
-                              _demoRoommatesNotifier.value =
-                                  _demoRoommatesNotifier.value
-                                      .where((r) => r.id != id)
-                                      .toList();
-                            },
-                          );
-                        },
+                      return _GroupScopeConsumer(
+                        builder: (context, ref) => MemberProfileScreen(
+                          groupId: groupId,
+                          memberId: memberId,
+                          roommate:
+                              findRoommate(ref.watch(memberProvider), memberId),
+                          onRemoveMember: (id) {
+                            ref.read(memberProvider.notifier).removeMember(id);
+                            _syncMemberCount(ref, groupId);
+                          },
+                        ),
                       );
                     },
                     routes: [
@@ -684,23 +644,18 @@ GoRoute(
                         builder: (context, state) {
                           final groupId = state.pathParameters['groupId']!;
                           final memberId = state.pathParameters['memberId']!;
-                          return EditMemberScreen(
-                            groupId: groupId,
-                            memberId: memberId,
-                            initialRoommate: _findRoommate(
-                              _demoRoommatesNotifier.value,
-                              memberId,
+                          return _GroupScopeConsumer(
+                            builder: (context, ref) => EditMemberScreen(
+                              groupId: groupId,
+                              memberId: memberId,
+                              initialRoommate: findRoommate(
+                                ref.read(memberProvider),
+                                memberId,
+                              ),
+                              onMemberUpdated: (updated) => ref
+                                  .read(memberProvider.notifier)
+                                  .updateMember(updated),
                             ),
-                            onMemberUpdated: (updated) {
-                              final existing = _demoRoommatesNotifier.value;
-                              final index =
-                                  existing.indexWhere((r) => r.id == updated.id);
-                              if (index != -1) {
-                                final copy = [...existing];
-                                copy[index] = updated;
-                                _demoRoommatesNotifier.value = copy;
-                              }
-                            },
                           );
                         },
                       ),
@@ -714,26 +669,30 @@ GoRoute(
                 builder: (context, state) {
                   final groupId = state.pathParameters['groupId']!;
                   return _GroupScopeConsumer(
-                    builder: (context, ref) => ExpenseTemplatesApiScreen(
-                      groupId: groupId,
-                      templates: ref.watch(expenseTemplatesProvider),
-                      roommates: _groupRoommates(groupId),
-                      onRetry: () => ref.invalidate(expenseTemplatesProvider),
-                      onQuickAdd: (template, payerId) {
-                        final newExpense = expenseFromTemplate(
-                          template: template,
-                          groupId: groupId,
-                          payerId: payerId,
-                          roommateIds: [
-                            for (final r in _groupRoommates(groupId)) r.id,
-                          ],
-                        );
-                        _demoExpensesNotifier.value = [
-                          newExpense,
-                          ..._demoExpensesNotifier.value,
-                        ];
-                      },
-                    ),
+                    builder: (context, ref) {
+                      final groupRoommates = _groupRoommates(ref, groupId);
+                      return ExpenseTemplatesApiScreen(
+                        groupId: groupId,
+                        templates: ref.watch(expenseTemplatesProvider),
+                        roommates: groupRoommates,
+                        onRetry: () =>
+                            ref.invalidate(expenseTemplatesProvider),
+                        onQuickAdd: (template, payerId) {
+                          final newExpense = expenseFromTemplate(
+                            template: template,
+                            groupId: groupId,
+                            payerId: payerId,
+                            roommateIds: [
+                              for (final r in groupRoommates) r.id,
+                            ],
+                          );
+                          _demoExpensesNotifier.value = [
+                            newExpense,
+                            ..._demoExpensesNotifier.value,
+                          ];
+                        },
+                      );
+                    },
                   );
                 },
               ),
