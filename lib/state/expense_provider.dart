@@ -1,9 +1,19 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../data/expense_storage_service.dart';
 import '../models/expense.dart';
+
+final expenseStorageServiceProvider = Provider<ExpenseStorageService>((ref) {
+  return ExpenseStorageService();
+});
 
 class ExpenseNotifier extends Notifier<List<Expense>> {
   @override
   List<Expense> build() {
+    _initFromStorage();
+    return _defaultSeedExpenses();
+  }
+
+  List<Expense> _defaultSeedExpenses() {
     return [
       Expense(
         id: 'exp-1',
@@ -28,19 +38,32 @@ class ExpenseNotifier extends Notifier<List<Expense>> {
     ];
   }
 
-  void addExpense(Expense expense) {
-    state = [expense, ...state];
+  Future<void> _initFromStorage() async {
+    final storage = ref.read(expenseStorageServiceProvider);
+    final saved = await storage.loadExpenses();
+    if (saved.isNotEmpty) {
+      state = saved;
+    } else {
+      await storage.saveExpenses(state);
+    }
   }
 
-  void updateExpense(Expense updated) {
+  Future<void> addExpense(Expense expense) async {
+    state = [expense, ...state];
+    await ref.read(expenseStorageServiceProvider).saveExpenses(state);
+  }
+
+  Future<void> updateExpense(Expense updated) async {
     state = [
       for (final e in state)
         if (e.id == updated.id) updated else e
     ];
+    await ref.read(expenseStorageServiceProvider).saveExpenses(state);
   }
 
-  void deleteExpense(String id) {
+  Future<void> deleteExpense(String id) async {
     state = state.where((e) => e.id != id).toList();
+    await ref.read(expenseStorageServiceProvider).saveExpenses(state);
   }
 
   List<Expense> byGroup(String groupId) {
