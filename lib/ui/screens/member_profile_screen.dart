@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../models/roommate.dart';
@@ -21,6 +22,15 @@ class MemberProfileScreen extends StatelessWidget {
     this.roommate,
     this.onRemoveMember,
   });
+
+  /// Copies "@username" so it can be pasted into Telegram search.
+  Future<void> _copyTelegram(BuildContext context, String username) async {
+    await Clipboard.setData(ClipboardData(text: '@$username'));
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('@$username copied')),
+    );
+  }
 
   Future<void> _confirmRemove(BuildContext context, Roommate member) async {
     final confirmed = await showDialog<bool>(
@@ -113,6 +123,14 @@ class MemberProfileScreen extends StatelessWidget {
                       ? 'Not set'
                       : '@${member.telegramUsername}',
                 ),
+                trailing: member.telegramUsername.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Copy Telegram username',
+                        icon: const Icon(Icons.copy),
+                        onPressed: () =>
+                            _copyTelegram(context, member.telegramUsername),
+                      ),
               ),
               const Divider(height: 1),
               ListTile(
