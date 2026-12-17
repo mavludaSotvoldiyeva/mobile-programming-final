@@ -11,10 +11,14 @@ class AddMemberScreen extends StatefulWidget {
   final String groupId;
   final ValueChanged<Roommate>? onMemberAdded;
 
+  /// Names already used in this group, so the same person is not added twice.
+  final List<String> existingNames;
+
   const AddMemberScreen({
     super.key,
     required this.groupId,
     this.onMemberAdded,
+    this.existingNames = const [],
   });
 
   @override
@@ -42,6 +46,9 @@ class _AddMemberScreenState extends State<AddMemberScreen> {
     }
     if (name.length < 2) {
       return 'Name must be at least 2 characters';
+    }
+    if (isDuplicateName(name, widget.existingNames)) {
+      return 'A roommate with this name already exists';
     }
     return null;
   }
@@ -138,6 +145,12 @@ class _AddMemberScreenState extends State<AddMemberScreen> {
       ),
     );
   }
+}
+
+/// True when [name] matches one of [existingNames], ignoring case and spaces.
+bool isDuplicateName(String name, List<String> existingNames) {
+  final wanted = name.trim().toLowerCase();
+  return existingNames.any((other) => other.trim().toLowerCase() == wanted);
 }
 
 /// Removes a leading "@" and surrounding spaces from a Telegram handle.
