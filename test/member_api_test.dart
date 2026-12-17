@@ -3,9 +3,12 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:split_split/data/currency_api_service.dart';
 import 'package:split_split/models/roommate.dart';
 import 'package:split_split/state/member_api_provider.dart';
+import 'package:split_split/ui/screens/add_member_screen.dart';
+import 'package:split_split/ui/screens/members_list_screen.dart';
 import 'package:split_split/ui/widgets/async_state_view.dart';
 
 /// Member 4 (Dilnavoz Sultonova): 2 unit tests + 1 widget test.
@@ -98,6 +101,65 @@ void main() {
       await tester.pump();
 
       expect(retryCount, 1);
+    });
+  });
+
+  group('Member 4 - roommate management extras', () {
+    test('search filters roommates by name, @username or room', () {
+      const roommates = [
+        Roommate(id: '1', groupId: 'g', name: 'Komil', telegramUsername: 'komil_q', roomNote: 'Room A'),
+        Roommate(id: '2', groupId: 'g', name: 'Nurlan', telegramUsername: 'nurlan_m', roomNote: 'Room C'),
+      ];
+
+      expect(filterRoommates(roommates, '').length, 2);
+      expect(filterRoommates(roommates, 'KOM').single.name, 'Komil');
+      expect(filterRoommates(roommates, '@nurlan').single.name, 'Nurlan');
+      expect(filterRoommates(roommates, 'room c').single.name, 'Nurlan');
+      expect(filterRoommates(roommates, 'zzz'), isEmpty);
+    });
+
+    testWidgets('AddMemberScreen rejects a name that already exists',
+        (WidgetTester tester) async {
+      Roommate? added;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AddMemberScreen(
+            groupId: 'g',
+            existingNames: const ['Komil', 'Nurlan'],
+            onMemberAdded: (roommate) => added = roommate,
+          ),
+        ),
+      );
+
+      await tester.enterText(find.byType(TextFormField).first, '  komil ');
+      await tester.tap(find.byType(FilledButton));
+      await tester.pump();
+
+      expect(find.text('A roommate with this name already exists'), findsOneWidget);
+      expect(added, isNull);
+    });
+
+    test('roommates added with MemberNotifier survive an app restart', () async {
+      SharedPreferences.setMockInitialValues({});
+
+      final firstRun = ProviderContainer();
+      firstRun.read(memberProvider);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      firstRun.read(memberProvider.notifier).addMember(
+            const Roommate(id: 'member-5', groupId: 'chilonzor-flat-42', name: 'Aziz'),
+          );
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      firstRun.dispose();
+
+      // A new container works like a fresh app start: it loads saved data.
+      final secondRun = ProviderContainer();
+      addTearDown(secondRun.dispose);
+      secondRun.read(memberProvider);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      final names = secondRun.read(memberProvider).map((r) => r.name);
+      expect(names, contains('Aziz'));
+      expect(names.length, 5);
     });
   });
 }
