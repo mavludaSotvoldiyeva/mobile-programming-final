@@ -1,5 +1,5 @@
 # UI Layer (`lib/ui/`)
-
+Overall information about ui
 ## 1. Responsibility
 This directory contains the presentation layer of SplitSplit, separating full-page `Scaffold` screens from reusable stateless UI widgets with zero business or balance-calculation logic inside widget files.
 
