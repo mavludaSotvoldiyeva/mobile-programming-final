@@ -1,5 +1,7 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../data/group_storage_service.dart';
 import '../models/group.dart';
 
 /// Immutable state holding apartment groups, activity log entries,
@@ -70,18 +72,23 @@ class GroupState {
   }
 }
 
+/// Provides the [GroupStorageService] used by [GroupNotifier].
+final groupStorageProvider = Provider<GroupStorageService>(
+  (ref) => GroupStorageService(),
+);
+
 /// Manages apartment group CRUD, archiving/restoring, search filtering,
-/// and group activity logs.
+/// local persistence, and group activity logs.
 class GroupNotifier extends Notifier<GroupState> {
   int _idCounter = 0;
+  bool _changedBeforeLoad = false;
 
   String _nextId(String prefix) {
     _idCounter += 1;
     return '$prefix-${DateTime.now().microsecondsSinceEpoch}-$_idCounter';
   }
 
-  @override
-  GroupState build() {
+  GroupState _buildInitialDemoState() {
     const demoGroupId = 'chilonzor-flat-42';
     return GroupState(
       groups: [
@@ -129,6 +136,69 @@ class GroupNotifier extends Notifier<GroupState> {
     );
   }
 
+  @override
+  GroupState build() {
+    _changedBeforeLoad = false;
+    _loadSaved();
+    return _buildInitialDemoState();
+  }
+
+  Future<void> _loadSaved() async {
+    final storage = ref.read(groupStorageProvider);
+    try {
+      final savedGroups = await storage.loadGroups();
+      final savedLogs = await storage.loadActivityLogs();
+      if (!ref.mounted || _changedBeforeLoad) return;
+
+      if (savedGroups == null) {
+        // First launch: persist the seeded demo flat immediately.
+        await storage.saveGroups(state.groups);
+        await storage.saveActivityLogs(state.activityLogs);
+      } else {
+        state = state.copyWith(
+          groups: savedGroups,
+          activityLogs: savedLogs ?? const [],
+        );
+      }
+    } catch (error) {
+      debugPrint('Could not load apartment groups: $error');
+    }
+  }
+
+  /// Reloads saved groups and activity logs from device storage.
+  Future<void> reloadFromStorage() async {
+    _changedBeforeLoad = false;
+    await _loadSaved();
+  }
+
+  void _updateAndPersist(
+    GroupState next, {
+    bool saveGroups = true,
+    bool saveLogs = true,
+  }) {
+    _changedBeforeLoad = true;
+    state = next;
+    _persist(next, saveGroups: saveGroups, saveLogs: saveLogs);
+  }
+
+  Future<void> _persist(
+    GroupState snapshot, {
+    bool saveGroups = true,
+    bool saveLogs = true,
+  }) async {
+    try {
+      final storage = ref.read(groupStorageProvider);
+      if (saveGroups) {
+        await storage.saveGroups(snapshot.groups);
+      }
+      if (saveLogs) {
+        await storage.saveActivityLogs(snapshot.activityLogs);
+      }
+    } catch (error) {
+      debugPrint('Could not save apartment groups: $error');
+    }
+  }
+
   /// Adds an existing [Group] instance and records a creation activity entry.
   void addGroup(Group group) {
     final entry = ActivityLogItem(
@@ -138,9 +208,11 @@ class GroupNotifier extends Notifier<GroupState> {
       type: 'group',
       timestamp: DateTime.now(),
     );
-    state = state.copyWith(
-      groups: [...state.groups, group],
-      activityLogs: [entry, ...state.activityLogs],
+    _updateAndPersist(
+      state.copyWith(
+        groups: [...state.groups, group],
+        activityLogs: [entry, ...state.activityLogs],
+      ),
     );
   }
 
@@ -197,9 +269,11 @@ class GroupNotifier extends Notifier<GroupState> {
       timestamp: DateTime.now(),
     );
 
-    state = state.copyWith(
-      groups: nextGroups,
-      activityLogs: [entry, ...state.activityLogs],
+    _updateAndPersist(
+      state.copyWith(
+        groups: nextGroups,
+        activityLogs: [entry, ...state.activityLogs],
+      ),
     );
   }
 
@@ -219,9 +293,11 @@ class GroupNotifier extends Notifier<GroupState> {
       type: 'group',
       timestamp: DateTime.now(),
     );
-    state = state.copyWith(
-      groups: nextGroups,
-      activityLogs: [entry, ...state.activityLogs],
+    _updateAndPersist(
+      state.copyWith(
+        groups: nextGroups,
+        activityLogs: [entry, ...state.activityLogs],
+      ),
     );
   }
 
@@ -241,18 +317,22 @@ class GroupNotifier extends Notifier<GroupState> {
       type: 'group',
       timestamp: DateTime.now(),
     );
-    state = state.copyWith(
-      groups: nextGroups,
-      activityLogs: [entry, ...state.activityLogs],
+    _updateAndPersist(
+      state.copyWith(
+        groups: nextGroups,
+        activityLogs: [entry, ...state.activityLogs],
+      ),
     );
   }
 
   /// Permanently removes [groupId] and its activity log entries.
   void deleteGroup(String groupId) {
-    state = state.copyWith(
-      groups: state.groups.where((g) => g.id != groupId).toList(),
-      activityLogs:
-          state.activityLogs.where((item) => item.groupId != groupId).toList(),
+    _updateAndPersist(
+      state.copyWith(
+        groups: state.groups.where((g) => g.id != groupId).toList(),
+        activityLogs:
+            state.activityLogs.where((item) => item.groupId != groupId).toList(),
+      ),
     );
   }
 
@@ -275,8 +355,11 @@ class GroupNotifier extends Notifier<GroupState> {
       type: type,
       timestamp: timestamp ?? DateTime.now(),
     );
-    state = state.copyWith(
-      activityLogs: [entry, ...state.activityLogs],
+    _updateAndPersist(
+      state.copyWith(
+        activityLogs: [entry, ...state.activityLogs],
+      ),
+      saveGroups: false,
     );
   }
 
@@ -297,7 +380,10 @@ class GroupNotifier extends Notifier<GroupState> {
     );
     final nextGroups = [...state.groups];
     nextGroups[index] = updated;
-    state = state.copyWith(groups: nextGroups);
+    _updateAndPersist(
+      state.copyWith(groups: nextGroups),
+      saveLogs: false,
+    );
   }
 
   /// Replaces all groups and optionally activity logs in state.
@@ -305,9 +391,12 @@ class GroupNotifier extends Notifier<GroupState> {
     required List<Group> groups,
     List<ActivityLogItem>? activityLogs,
   }) {
-    state = state.copyWith(
-      groups: groups,
-      activityLogs: activityLogs ?? state.activityLogs,
+    _updateAndPersist(
+      state.copyWith(
+        groups: groups,
+        activityLogs: activityLogs ?? state.activityLogs,
+      ),
+      saveLogs: activityLogs != null,
     );
   }
 }
