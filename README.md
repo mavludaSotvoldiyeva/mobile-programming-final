@@ -29,6 +29,10 @@
 - **Local Persistence:** `shared_preferences: ^2.3.0`
 - **Testing:** `flutter_test` (Unit & Widget tests)
 
+### Local Persistence & Demo Seeding
+
+All domain models serialize to JSON via handwritten `toJson()` and `fromJson()` methods and persist across app restarts using `shared_preferences` (`splitsplit_groups_v1`, `splitsplit_group_activity_v1`, `splitsplit_expenses_v1`, `splitsplit_repayments_v1`, `splitsplit_members_v1`, and `splitsplit_settings_v1`). On first launch when storage is empty, the app seeds a demo apartment (`"Chilonzor Student Flat #42"` with 4 roommates and sample UZS expenses) and saves it immediately.
+
 ### Directory Structure
 
 ```text
@@ -36,15 +40,16 @@ split_split/
 ├── pubspec.yaml
 ├── README.md
 ├── lib/
-│   ├── main.dart
-│   ├── app_router.dart
-│   ├── models/        # Immutable data models with toJson / fromJson
-│   ├── data/          # SharedPreferences services & REST/AI API clients
-│   ├── state/         # Riverpod Notifiers & AsyncNotifiers
+│   ├── README.md              # Top-level architecture & entry point overview
+│   ├── main.dart              # ProviderScope + MaterialApp.router(routerConfig: appRouter)
+│   ├── app_router.dart        # GoRouter configuration with all 35 named routes
+│   ├── models/                # Immutable data models with toJson / fromJson
+│   ├── data/                  # SharedPreferences services & REST/AI API clients + README.md
+│   ├── state/                 # Riverpod Notifiers & AsyncNotifiers
 │   └── ui/
-│       ├── screens/   # 35 distinct Scaffold screens (7 per team member)
-│       └── widgets/   # Shared reusable stateless UI components
-└── test/              # 15 automated unit and widget tests (3 per member)
+│       ├── screens/           # 35 distinct Scaffold screens + README.md
+│       └── widgets/           # Shared reusable stateless UI components
+└── test/                      # Automated unit and widget tests
 ```
 
 ---
