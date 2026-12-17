@@ -15,12 +15,16 @@ class EditMemberScreen extends StatefulWidget {
   final Roommate? initialRoommate;
   final ValueChanged<Roommate>? onMemberUpdated;
 
+  /// Names of the OTHER roommates in this group (this roommate excluded).
+  final List<String> otherNames;
+
   const EditMemberScreen({
     super.key,
     required this.groupId,
     required this.memberId,
     this.initialRoommate,
     this.onMemberUpdated,
+    this.otherNames = const [],
   });
 
   @override
@@ -62,6 +66,9 @@ class _EditMemberScreenState extends State<EditMemberScreen> {
     }
     if (name.length < 2) {
       return 'Name must be at least 2 characters';
+    }
+    if (isDuplicateName(name, widget.otherNames)) {
+      return 'A roommate with this name already exists';
     }
     return null;
   }

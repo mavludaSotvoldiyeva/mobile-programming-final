@@ -608,6 +608,10 @@ GoRoute(
                       return _GroupScopeConsumer(
                         builder: (context, ref) => AddMemberScreen(
                           groupId: groupId,
+                          existingNames: [
+                            for (final r in _groupRoommates(ref, groupId))
+                              r.name,
+                          ],
                           onMemberAdded: (newRoommate) {
                             ref
                                 .read(memberProvider.notifier)
@@ -648,6 +652,10 @@ GoRoute(
                             builder: (context, ref) => EditMemberScreen(
                               groupId: groupId,
                               memberId: memberId,
+                              otherNames: [
+                                for (final r in _groupRoommates(ref, groupId))
+                                  if (r.id != memberId) r.name,
+                              ],
                               initialRoommate: findRoommate(
                                 ref.read(memberProvider),
                                 memberId,
