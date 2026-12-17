@@ -1,4 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Needed for the CBU rates, templates and Gemini REST APIs. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
         android:label="split_split"
         android:name="${applicationName}"
