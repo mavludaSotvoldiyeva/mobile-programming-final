@@ -17,6 +17,7 @@ import 'package:split_split/ui/screens/record_repayment_screen.dart';
 import 'package:split_split/ui/screens/repayment_detail_screen.dart';
 import 'package:split_split/ui/screens/repayment_history_screen.dart';
 import 'package:split_split/ui/screens/settle_up_list_screen.dart';
+import 'package:split_split/ui/widgets/balance_badge.dart';
 
 void main() {
   // Every test starts with empty phone storage, so saved repayments from
@@ -820,5 +821,31 @@ void main() {
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getString(key), 'not json');
     });
+  });
+
+  testWidgets('BalanceBadge colours +, - and settled UZS amounts', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: Column(
+            children: [
+              BalanceBadge(amountUzs: 150000),
+              BalanceBadge(amountUzs: -50000),
+              BalanceBadge(amountUzs: 0),
+            ],
+          ),
+        ),
+      ),
+    );
+    final context = tester.element(find.byType(Column));
+    Color colorOf(String text) =>
+        tester.widget<Text>(find.text(text)).style!.color!;
+
+    expect(colorOf('+150,000 UZS'), Colors.green.shade800);
+    expect(colorOf('-50,000 UZS'), Theme.of(context).colorScheme.error);
+    expect(colorOf('0 UZS'), Theme.of(context).colorScheme.onSurface);
+    expect(colorOf('+150,000 UZS'), isNot(colorOf('-50,000 UZS')));
   });
 }

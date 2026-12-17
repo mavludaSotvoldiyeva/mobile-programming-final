@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../models/repayment.dart';
+import '../widgets/balance_badge.dart';
 
 /// Screen 15: Nurlan's initial group balance overview.
 /// The future Riverpod layer supplies summaries derived from ledger records.
@@ -17,15 +18,6 @@ class BalancesOverviewScreen extends StatelessWidget {
     this.balances = const [],
     this.onMemberTap,
   });
-
-  String _formatAmount(int amount) {
-    final digits = amount.abs().toString().replaceAllMapped(
-      RegExp(r'(\d)(?=(\d{3})+$)'),
-      (match) => '${match[1]},',
-    );
-    final sign = amount > 0 ? '+' : (amount < 0 ? '-' : '');
-    return '$sign$digits UZS';
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -66,12 +58,7 @@ class BalancesOverviewScreen extends StatelessWidget {
 
   Widget _buildBalanceCard(BuildContext context, BalanceSummary balance) {
     final net = balance.netBalanceUzs;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final color = net > 0
-        ? (isDark ? Colors.green.shade200 : Colors.green.shade800)
-        : net < 0
-        ? Theme.of(context).colorScheme.error
-        : Theme.of(context).colorScheme.onSurface;
+    final color = BalanceBadge.colorFor(context, net);
     final label = net > 0 ? 'To receive' : (net < 0 ? 'To pay' : 'Settled');
 
     return Card(
@@ -84,10 +71,8 @@ class BalancesOverviewScreen extends StatelessWidget {
           children: [
             const SizedBox(height: 8),
             Text(label, style: TextStyle(color: color)),
-            Text(
-              _formatAmount(net),
-              style: TextStyle(color: color, fontWeight: FontWeight.bold),
-            ),
+            const SizedBox(height: 4),
+            BalanceBadge(amountUzs: net),
           ],
         ),
         trailing: onMemberTap == null ? null : const Icon(Icons.chevron_right),
