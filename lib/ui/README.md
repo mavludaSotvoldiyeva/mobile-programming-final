@@ -13,4 +13,4 @@ User interactions (form submissions, button taps, search queries, and category c
 
 ## 4. Dependencies (Uses / Used By)
 - **Uses:** `lib/models/` (for displaying immutable data fields) and `lib/state/` (for watching Riverpod state and triggering Notifier methods).
-- **Used By:** `lib/app_router.dart` (which maps all 35 GoRouter routes to screens in `lib/ui/screens/`).
+- **Used By:** `lib/app_router.dart` (which maps all 35 GoRouter routes to screens in `lib/ui/screens/`)

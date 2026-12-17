@@ -45,4 +45,4 @@ Each screen receives route parameters (such as `groupId` or `expenseId`) from `G
 
 ## 4. Dependencies (Uses / Used By)
 - **Uses:** `lib/models/`, `lib/state/`, `lib/ui/widgets/`, `flutter_riverpod`, and `go_router`.
-- **Used By:** `lib/app_router.dart` (which instantiates each screen inside its corresponding `GoRoute`).
+- **Used By:** `lib/app_router.dart` (which instantiates each screen inside its corresponding `GoRoute`)
