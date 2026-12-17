@@ -3,9 +3,10 @@ import 'package:flutter/material.dart';
 
 import '../../models/roommate.dart';
 
-/// Screen 22: Displays all roommates in an apartment group.
+/// Screen 22: Displays all roommates in an apartment group,
+/// with a search box that filters by name, Telegram username or room.
 /// Owned by Member 4 (Dilnavoz Sultonova).
-class MembersListScreen extends StatelessWidget {
+class MembersListScreen extends StatefulWidget {
   static const String routePath = '/groups/:groupId/members';
 
   final String groupId;
@@ -22,8 +23,16 @@ class MembersListScreen extends StatelessWidget {
   });
 
   @override
+  State<MembersListScreen> createState() => _MembersListScreenState();
+}
+
+class _MembersListScreenState extends State<MembersListScreen> {
+  String _query = '';
+
+  @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final roommates = widget.roommates;
+    final visible = filterRoommates(roommates, _query);
 
     return Scaffold(
       appBar: AppBar(
@@ -33,59 +42,84 @@ class MembersListScreen extends StatelessWidget {
       body: SafeArea(
         child: roommates.isEmpty
             ? _buildEmptyState(context)
-            : ListView.separated(
-                padding: const EdgeInsets.all(16.0),
-                itemCount: roommates.length,
-                separatorBuilder: (context, index) =>
-                    const SizedBox(height: 8),
-                itemBuilder: (context, index) {
-                  final roommate = roommates[index];
-
-                  return Card(
-                    child: ListTile(
-                      leading: CircleAvatar(
-                        backgroundColor: colorScheme.primaryContainer,
-                        child: Text(
-                          roommate.name.isNotEmpty
-                              ? roommate.name[0].toUpperCase()
-                              : '?',
-                          style: TextStyle(
-                            color: colorScheme.onPrimaryContainer,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
+            : Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                    child: TextField(
+                      decoration: const InputDecoration(
+                        hintText: 'Search by name, @username or room',
+                        prefixIcon: Icon(Icons.search),
+                        border: OutlineInputBorder(),
+                        isDense: true,
                       ),
-                      title: Text(
-                        roommate.name,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      subtitle: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (roommate.telegramUsername.isNotEmpty)
-                            Text(
-                              '@${roommate.telegramUsername}',
-                            ),
-                          if (roommate.roomNote.isNotEmpty)
-                            Text(roommate.roomNote),
-                        ],
-                      ),
-                      trailing: const Icon(
-                        Icons.arrow_forward_ios_rounded,
-                        size: 16,
-                      ),
-                      onTap: () => onRoommateTap?.call(roommate),
+                      onChanged: (value) => setState(() => _query = value),
                     ),
-                  );
-                },
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        _query.trim().isEmpty
+                            ? '${roommates.length} roommates'
+                            : '${visible.length} of ${roommates.length} roommates',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: visible.isEmpty
+                        ? const Center(child: Text('No roommates match your search'))
+                        : ListView.separated(
+                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 88),
+                            itemCount: visible.length,
+                            separatorBuilder: (context, index) =>
+                                const SizedBox(height: 8),
+                            itemBuilder: (context, index) =>
+                                _buildRoommateCard(context, visible[index]),
+                          ),
+                  ),
+                ],
               ),
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: onAddMember,
+        onPressed: widget.onAddMember,
         icon: const Icon(Icons.person_add_alt_1),
         label: const Text('Add Member'),
+      ),
+    );
+  }
+
+  Widget _buildRoommateCard(BuildContext context, Roommate roommate) {
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return Card(
+      child: ListTile(
+        leading: CircleAvatar(
+          backgroundColor: colorScheme.primaryContainer,
+          child: Text(
+            roommate.name.isNotEmpty ? roommate.name[0].toUpperCase() : '?',
+            style: TextStyle(
+              color: colorScheme.onPrimaryContainer,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ),
+        title: Text(
+          roommate.name,
+          style: const TextStyle(fontWeight: FontWeight.w600),
+        ),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (roommate.telegramUsername.isNotEmpty)
+              Text('@${roommate.telegramUsername}'),
+            if (roommate.roomNote.isNotEmpty) Text(roommate.roomNote),
+          ],
+        ),
+        trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
+        onTap: () => widget.onRoommateTap?.call(roommate),
       ),
     );
   }
@@ -99,11 +133,7 @@ class MembersListScreen extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(
-              Icons.group_outlined,
-              size: 72,
-              color: colorScheme.primary,
-            ),
+            Icon(Icons.group_outlined, size: 72, color: colorScheme.primary),
             const SizedBox(height: 16),
             Text(
               'No Roommates Yet',
@@ -118,7 +148,7 @@ class MembersListScreen extends StatelessWidget {
             ),
             const SizedBox(height: 20),
             FilledButton.icon(
-              onPressed: onAddMember,
+              onPressed: widget.onAddMember,
               icon: const Icon(Icons.person_add_alt_1),
               label: const Text('Add First Member'),
             ),
@@ -127,4 +157,16 @@ class MembersListScreen extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Keeps roommates whose name, Telegram username or room note contains
+/// [query] (case-insensitive). An empty query keeps everyone.
+List<Roommate> filterRoommates(List<Roommate> roommates, String query) {
+  final q = query.trim().toLowerCase().replaceFirst('@', '');
+  if (q.isEmpty) return roommates;
+  return roommates.where((r) {
+    return r.name.toLowerCase().contains(q) ||
+        r.telegramUsername.toLowerCase().contains(q) ||
+        r.roomNote.toLowerCase().contains(q);
+  }).toList();
 }
