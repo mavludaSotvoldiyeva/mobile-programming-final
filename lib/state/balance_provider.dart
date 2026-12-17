@@ -1,5 +1,7 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../data/repayment_storage_service.dart';
 import '../models/expense.dart';
 import '../models/repayment.dart';
 import '../models/roommate.dart';
@@ -124,16 +126,57 @@ int debtBetween(
   return 0;
 }
 
+/// Storage used by [BalanceNotifier]. Tests can override it with a fake.
+final repaymentStorageProvider = Provider<RepaymentStorageService>(
+  (ref) => RepaymentStorageService(),
+);
+
 /// Riverpod state for repayments. Balances and debts are never stored:
 /// screens derive them from expenses plus this list with the functions above.
+/// Flow: start empty -> load the saved repayments from shared_preferences ->
+/// after every add / remove, save the whole list again.
 class BalanceNotifier extends Notifier<List<Repayment>> {
+  /// Completes when the saved repayments have been loaded (or loading failed).
+  late Future<void> _loaded;
+
+  /// True when the saved data could not be read. Saving is then skipped,
+  /// so damaged data is kept for inspection instead of being overwritten.
+  bool _loadFailed = false;
+
   @override
-  List<Repayment> build() => const [];
+  List<Repayment> build() {
+    _loadFailed = false;
+    _loaded = _loadSaved();
+    return const [];
+  }
+
+  /// Completes once the saved repayments are in [state].
+  Future<void> get loaded => _loaded;
+
+  Future<void> _loadSaved() async {
+    try {
+      final saved = await ref.read(repaymentStorageProvider).loadRepayments();
+      if (!ref.mounted) return;
+      // Keep any repayment the user recorded while loading was running.
+      final savedIds = {for (final repayment in saved) repayment.id};
+      state = [
+        ...saved,
+        ...state.where((repayment) => !savedIds.contains(repayment.id)),
+      ];
+    } catch (error) {
+      _loadFailed = true;
+      debugPrint('Could not load repayments: $error');
+    }
+  }
 
   /// Adds [repayment] if the payer really owes the receiver at least that
   /// much, using the group's [expenses] and the repayments already recorded.
   /// Throws [ArgumentError] otherwise, so the ledger never goes wrong.
-  void addRepayment(Repayment repayment, {required List<Expense> expenses}) {
+  /// The returned future completes when the new list is saved.
+  Future<void> addRepayment(
+    Repayment repayment, {
+    required List<Expense> expenses,
+  }) {
     if (state.any((existing) => existing.id == repayment.id)) {
       throw ArgumentError('A repayment with this ID already exists.');
     }
@@ -151,11 +194,30 @@ class BalanceNotifier extends Notifier<List<Repayment>> {
       throw ArgumentError('The repayment is larger than the current debt.');
     }
     state = [...state, repayment];
+    return _save();
   }
 
   /// Deletes a repayment, which brings the debt it paid back.
-  void removeRepayment(String repaymentId) {
+  /// The returned future completes when the new list is saved.
+  Future<void> removeRepayment(String repaymentId) {
     state = state.where((repayment) => repayment.id != repaymentId).toList();
+    return _save();
+  }
+
+  /// Saves the current list once loading has finished, so an early save
+  /// can never replace repayments that were not loaded yet.
+  Future<void> _save() async {
+    await _loaded;
+    if (!ref.mounted) return;
+    if (_loadFailed) {
+      debugPrint('Repayments not saved: the saved data could not be read.');
+      return;
+    }
+    try {
+      await ref.read(repaymentStorageProvider).saveRepayments(state);
+    } catch (error) {
+      debugPrint('Could not save repayments: $error');
+    }
   }
 }
 

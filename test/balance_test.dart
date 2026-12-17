@@ -19,6 +19,10 @@ import 'package:split_split/ui/screens/repayment_history_screen.dart';
 import 'package:split_split/ui/screens/settle_up_list_screen.dart';
 
 void main() {
+  // Every test starts with empty phone storage, so saved repayments from
+  // one test never leak into the next.
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   Repayment repayment({
     String id = 'payment-1',
     String groupId = 'flat-1',
@@ -750,6 +754,71 @@ void main() {
         key: jsonEncode([selfPayment]),
       });
       await expectLater(storage.loadRepayments(), throwsFormatException);
+    });
+  });
+
+  group('BalanceNotifier persistence', () {
+    const key = RepaymentStorageService.storageKey;
+    final expenses = [
+      Expense(
+        id: 'exp-1',
+        groupId: 'flat-1',
+        title: 'Groceries',
+        amountUzs: 200000,
+        category: ExpenseCategory.groceries,
+        paidBy: 'a',
+        sharedWith: const ['a', 'b', 'c', 'd'],
+        createdAt: DateTime.utc(2026, 12, 1),
+      ),
+    ];
+
+    Future<List<dynamic>> savedJson() async {
+      final prefs = await SharedPreferences.getInstance();
+      return jsonDecode(prefs.getString(key)!) as List<dynamic>;
+    }
+
+    test('loads saved repayments when the app starts', () async {
+      SharedPreferences.setMockInitialValues({
+        key: jsonEncode([repayment().toJson()]),
+      });
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      await container.read(balanceProvider.notifier).loaded;
+      expect(container.read(balanceProvider).map((r) => r.toJson()).toList(), [
+        repayment().toJson(),
+      ]);
+    });
+
+    test('saves every add and remove so they survive a restart', () async {
+      final first = ProviderContainer();
+      final notifier = first.read(balanceProvider.notifier);
+      await notifier.addRepayment(repayment(), expenses: expenses);
+      expect(await savedJson(), [repayment().toJson()]);
+      first.dispose();
+
+      // A new container plays the role of a restarted app.
+      final second = ProviderContainer();
+      addTearDown(second.dispose);
+      final restarted = second.read(balanceProvider.notifier);
+      await restarted.loaded;
+      expect(second.read(balanceProvider).single.id, 'payment-1');
+
+      await restarted.removeRepayment('payment-1');
+      expect(await savedJson(), isEmpty);
+    });
+
+    test('keeps damaged saved data instead of overwriting it', () async {
+      SharedPreferences.setMockInitialValues({key: 'not json'});
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      await container
+          .read(balanceProvider.notifier)
+          .addRepayment(repayment(), expenses: expenses);
+      expect(container.read(balanceProvider).length, 1);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString(key), 'not json');
     });
   });
 }
