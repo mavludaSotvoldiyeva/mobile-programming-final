@@ -81,16 +81,8 @@ class AiParserNotifier extends AsyncNotifier<AiParsedExpense?> {
 
 // ---------------- Budget advisor (Screen 31) ----------------
 
-/// WIRE-UP POINT - the only place that touches teammates' code.
-/// Replace the body with Komil's group + Mavluda's expenses for [groupId], e.g.
-///   expenses: [for (final e in groupExpenses) AdvisorExpense(title: e.title, amountUzs: e.amount, category: e.category.name)]
-/// Until then the advisor shows its Empty state.
-final advisorInputProvider = Provider.family<AdvisorInput, String>((ref, groupId) {
-  return const AdvisorInput(groupName: 'Our flat', monthlyBudgetUzs: 0, roommateCount: 4, expenses: []);
-});
-
 final aiAdvisorProvider =
-    AsyncNotifierProvider.family<AiAdvisorNotifier, AiBudgetReport?, String>(AiAdvisorNotifier.new);
+    AsyncNotifierProvider.autoDispose.family<AiAdvisorNotifier, AiBudgetReport?, String>(AiAdvisorNotifier.new);
 
 class AiAdvisorNotifier extends AsyncNotifier<AiBudgetReport?> {
   AiAdvisorNotifier(this.groupId);
@@ -100,8 +92,7 @@ class AiAdvisorNotifier extends AsyncNotifier<AiBudgetReport?> {
   @override
   FutureOr<AiBudgetReport?> build() => null;
 
-  Future<void> generate() async {
-    final input = ref.read(advisorInputProvider(groupId));
+  Future<void> generate(AdvisorInput input) async {
     if (input.expenses.isEmpty) return;
     final service = ref.read(geminiAiServiceProvider);
     final apiKeyFuture = _loadApiKey(ref);

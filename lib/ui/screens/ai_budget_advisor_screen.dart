@@ -9,21 +9,22 @@ import '../widgets/uzs_format.dart';
 
 /// Screen 31 - sends the flat's expenses to Gemini and shows saving tips in UZS.
 class AiBudgetAdvisorScreen extends ConsumerWidget {
-  const AiBudgetAdvisorScreen({super.key, required this.groupId});
+  const AiBudgetAdvisorScreen({super.key, required this.groupId, required this.input});
 
   final String groupId;
+  final AdvisorInput input;
 
   Future<void> _saveReport(BuildContext context, WidgetRef ref, AiBudgetReport report) async {
     final messenger = ScaffoldMessenger.of(context);
     await ref.read(aiInsightsProvider(groupId).notifier).saveBudgetReport(report);
+    if (!context.mounted) return;
     messenger.showSnackBar(const SnackBar(content: Text('Report saved to AI insights')));
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final input = ref.watch(advisorInputProvider(groupId));
     final report = ref.watch(aiAdvisorProvider(groupId));
-    void generate() => ref.read(aiAdvisorProvider(groupId).notifier).generate();
+    void generate() => ref.read(aiAdvisorProvider(groupId).notifier).generate(input);
 
     return Scaffold(
       appBar: AppBar(title: const Text('AI Budget Advisor')),
