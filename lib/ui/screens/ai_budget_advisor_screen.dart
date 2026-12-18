@@ -32,7 +32,8 @@ class AiBudgetAdvisorScreen extends ConsumerWidget {
           ? Center(
               child: AiEmptyHint(
                 icon: Icons.receipt_long,
-                message: 'No expenses in this flat yet.\nAdd some, then come back for AI saving tips.',
+                message:
+                    'No expenses in this flat yet.\nAdd some, then come back for AI saving tips.',
                 action: FilledButton(
                   onPressed: () => context.push('/groups/$groupId/expenses/add'),
                   child: const Text('Add expense'),
@@ -42,14 +43,8 @@ class AiBudgetAdvisorScreen extends ConsumerWidget {
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                Card(
-                  child: ListTile(
-                    leading: const Icon(Icons.analytics_outlined),
-                    title: Text('${input.expenses.length} expenses · ${formatUzs(input.totalSpentUzs)}'),
-                    subtitle: Text('Budget ${formatUzs(input.monthlyBudgetUzs)} · ${input.roommateCount} roommates'),
-                  ),
-                ),
-                const SizedBox(height: 12),
+                _SpendingSummary(input: input),
+                const SizedBox(height: 16),
                 FilledButton.icon(
                   onPressed: report is AsyncLoading ? null : generate,
                   icon: const Icon(Icons.auto_awesome),
@@ -58,18 +53,71 @@ class AiBudgetAdvisorScreen extends ConsumerWidget {
                 const SizedBox(height: 24),
                 switch (report) {
                   AsyncData(value: final result?) => _ReportCard(
-                      report: result,
-                      onSave: () => _saveReport(context, ref, result),
-                    ),
+                    report: result,
+                    onSave: () => _saveReport(context, ref, result),
+                  ),
                   AsyncData() => const AiEmptyHint(
-                      icon: Icons.savings_outlined,
-                      message: 'Tap "Get AI saving tips" to send these expenses to Gemini.',
-                    ),
+                    icon: Icons.savings_outlined,
+                    message: 'Tap "Get AI saving tips" to send these expenses to Gemini.',
+                  ),
                   AsyncError(:final error) => AiErrorRetry(error: error, onRetry: generate),
                   _ => const AiLoadingHint(message: 'Gemini is analysing your spending...'),
                 },
               ],
             ),
+    );
+  }
+}
+
+class _SpendingSummary extends StatelessWidget {
+  const _SpendingSummary({required this.input});
+
+  final AdvisorInput input;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final spent = input.totalSpentUzs;
+    final budget = input.monthlyBudgetUzs;
+    final difference = budget - spent;
+    final count = input.expenses.length;
+
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(input.groupName, style: theme.textTheme.titleMedium),
+            const SizedBox(height: 12),
+            Text(formatUzs(spent), style: theme.textTheme.headlineSmall),
+            Text(
+              '$count ${count == 1 ? "expense" : "expenses"} · ${input.roommateCount} ${input.roommateCount == 1 ? "roommate" : "roommates"}',
+            ),
+            const SizedBox(height: 16),
+            if (budget > 0) ...[
+              LinearProgressIndicator(
+                value: (spent / budget).clamp(0.0, 1.0),
+                color: difference < 0 ? theme.colorScheme.error : null,
+                minHeight: 8,
+                borderRadius: BorderRadius.circular(4),
+              ),
+              const SizedBox(height: 8),
+              Text('Monthly budget: ${formatUzs(budget)}'),
+              Text(
+                difference < 0
+                    ? '${formatUzs(-difference)} over budget'
+                    : '${formatUzs(difference)} remaining',
+                style: TextStyle(
+                  color: difference < 0 ? theme.colorScheme.error : theme.colorScheme.primary,
+                ),
+              ),
+            ] else
+              const Text('No monthly budget set'),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -105,7 +153,10 @@ class _ReportCard extends StatelessWidget {
                   ],
                 ),
               ),
-            Text('Possible saving: ${formatUzs(report.monthlySavingsUzs)} a month', style: text.titleMedium),
+            Text(
+              'Possible saving: ${formatUzs(report.monthlySavingsUzs)} a month',
+              style: text.titleMedium,
+            ),
             const SizedBox(height: 12),
             OutlinedButton.icon(
               onPressed: onSave,

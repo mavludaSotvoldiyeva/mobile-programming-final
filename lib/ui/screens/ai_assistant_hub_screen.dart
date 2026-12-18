@@ -13,6 +13,7 @@ class AiAssistantHubScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final colors = Theme.of(context).colorScheme;
     final hasKey = ref.watch(geminiApiKeyProvider).isNotEmpty;
     return Scaffold(
       appBar: AppBar(title: const Text('AI Assistant')),
@@ -21,22 +22,42 @@ class AiAssistantHubScreen extends ConsumerWidget {
         padding: const EdgeInsets.all(16),
         children: [
           Card(
-            child: ListTile(
-              leading: const Icon(Icons.auto_awesome),
-              title: const Text('Powered by Google Gemini'),
-              subtitle: Text(hasKey
-                  ? 'Cloud AI is ready. Pick a tool below.'
-                  : 'Add your Gemini API key in Settings to use the AI tools.'),
-              trailing: hasKey
-                  ? null
-                  : TextButton(onPressed: () => context.push('/settings'), child: const Text('Settings')),
+            color: colors.primaryContainer,
+            margin: EdgeInsets.zero,
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.auto_awesome, color: colors.onPrimaryContainer),
+                  const SizedBox(height: 12),
+                  Text(
+                    hasKey ? 'Ask Gemini' : 'Connect Gemini',
+                    style: Theme.of(context).textTheme.headlineSmall
+                        ?.copyWith(color: colors.onPrimaryContainer),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    hasKey ? 'Review a Telegram message or explore your flat’s spending.' : 'Add your key to parse messages and get saving tips. Your checklist and saved results work offline.',
+                    style: TextStyle(color: colors.onPrimaryContainer),
+                  ),
+                  if (!hasKey) ...[
+                    const SizedBox(height: 16),
+                    FilledButton.icon(
+                      onPressed: () => context.push('/settings'),
+                      icon: const Icon(Icons.key),
+                      label: const Text('Add key in Settings'),
+                    ),
+                  ],
+                ],
+              ),
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 16),
           _ToolCard(
             icon: Icons.chat_outlined,
             title: 'Telegram Parser',
-            subtitle: 'Paste a chat message, AI turns it into an expense',
+            subtitle: 'Extract the title, amount and category',
             onTap: () => context.push('/groups/$groupId/ai/parser'),
           ),
           _ToolCard(
@@ -54,7 +75,7 @@ class AiAssistantHubScreen extends ConsumerWidget {
           _ToolCard(
             icon: Icons.checklist,
             title: 'Shopping Checklist',
-            subtitle: 'Shared to-buy list for the flat',
+            subtitle: 'Track purchases for this flat on this device',
             onTap: () => context.push('/groups/$groupId/checklist'),
           ),
         ],
@@ -64,7 +85,12 @@ class AiAssistantHubScreen extends ConsumerWidget {
 }
 
 class _ToolCard extends StatelessWidget {
-  const _ToolCard({required this.icon, required this.title, required this.subtitle, required this.onTap});
+  const _ToolCard({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
 
   final IconData icon;
   final String title;

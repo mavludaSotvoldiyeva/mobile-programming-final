@@ -30,7 +30,9 @@ class _AppSettingsScreenState extends ConsumerState<AppSettingsScreen> {
 
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
-    await ref.read(appSettingsProvider.notifier).updateSettings(
+    await ref
+        .read(appSettingsProvider.notifier)
+        .updateSettings(
           userName: _nameController.text.trim(),
           geminiApiKey: _keyController.text.trim(),
         );
@@ -47,8 +49,14 @@ class _AppSettingsScreenState extends ConsumerState<AppSettingsScreen> {
           'Groups, expenses, repayments, roommates, checklists and AI insights on this phone will be deleted. Settings stay.',
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Reset')),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Reset'),
+          ),
         ],
       ),
     );
@@ -68,8 +76,8 @@ class _AppSettingsScreenState extends ConsumerState<AppSettingsScreen> {
       body: switch (settings) {
         AsyncData(:final value) => _form(value),
         AsyncError(:final error) => Center(
-            child: AiErrorRetry(error: error, onRetry: () => ref.invalidate(appSettingsProvider)),
-          ),
+          child: AiErrorRetry(error: error, onRetry: () => ref.invalidate(appSettingsProvider)),
+        ),
         _ => const Center(child: CircularProgressIndicator()),
       },
     );
@@ -89,16 +97,23 @@ class _AppSettingsScreenState extends ConsumerState<AppSettingsScreen> {
         children: [
           TextFormField(
             controller: _nameController,
-            decoration: const InputDecoration(labelText: 'Default user name', border: OutlineInputBorder()),
-            validator: (value) => (value == null || value.trim().isEmpty) ? 'Name cannot be empty' : null,
+            decoration: const InputDecoration(
+              labelText: 'Default user name',
+              border: OutlineInputBorder(),
+            ),
+            validator: (value) =>
+                (value == null || value.trim().isEmpty) ? 'Name cannot be empty' : null,
           ),
           const SizedBox(height: 16),
           TextFormField(
             controller: _keyController,
             obscureText: _hideKey,
+            enableSuggestions: false,
+            autocorrect: false,
             decoration: InputDecoration(
               labelText: 'Gemini API key',
-              helperText: 'Free key from aistudio.google.com. Stored only on this phone.',
+              helperText: 'Saved on this device. Sent to Google for AI requests.',
+              helperMaxLines: 3,
               border: const OutlineInputBorder(),
               suffixIcon: IconButton(
                 icon: Icon(_hideKey ? Icons.visibility : Icons.visibility_off),
@@ -107,15 +122,31 @@ class _AppSettingsScreenState extends ConsumerState<AppSettingsScreen> {
             ),
           ),
           const SizedBox(height: 16),
-          FilledButton.icon(onPressed: _save, icon: const Icon(Icons.save_outlined), label: const Text('Save')),
+          FilledButton.icon(
+            onPressed: _save,
+            icon: const Icon(Icons.save_outlined),
+            label: const Text('Save'),
+          ),
           const SizedBox(height: 24),
           Text('Theme', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 8),
           SegmentedButton<ThemeMode>(
             segments: const [
-              ButtonSegment(value: ThemeMode.system, label: Text('System'), icon: Icon(Icons.brightness_auto)),
-              ButtonSegment(value: ThemeMode.light, label: Text('Light'), icon: Icon(Icons.light_mode)),
-              ButtonSegment(value: ThemeMode.dark, label: Text('Dark'), icon: Icon(Icons.dark_mode)),
+              ButtonSegment(
+                value: ThemeMode.system,
+                label: Text('System'),
+                icon: Icon(Icons.brightness_auto),
+              ),
+              ButtonSegment(
+                value: ThemeMode.light,
+                label: Text('Light'),
+                icon: Icon(Icons.light_mode),
+              ),
+              ButtonSegment(
+                value: ThemeMode.dark,
+                label: Text('Dark'),
+                icon: Icon(Icons.dark_mode),
+              ),
             ],
             selected: {settings.themeMode},
             onSelectionChanged: (selection) =>
@@ -127,7 +158,10 @@ class _AppSettingsScreenState extends ConsumerState<AppSettingsScreen> {
             icon: const Icon(Icons.restart_alt),
             label: const Text('Reset Demo Data'),
           ),
-          TextButton(onPressed: () => context.push('/about'), child: const Text('About SplitSplit')),
+          TextButton(
+            onPressed: () => context.push('/about'),
+            child: const Text('About SplitSplit'),
+          ),
         ],
       ),
     );
