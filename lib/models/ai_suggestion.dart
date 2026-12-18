@@ -3,17 +3,6 @@ import 'package:flutter/material.dart' show ThemeMode;
 /// Categories Gemini may return (same names as the expense module, plus Other).
 const List<String> kExpenseCategories = ['Groceries', 'Utilities', 'Internet', 'Cleaning', 'Rent', 'Other'];
 
-/// 200000 -> "200,000 UZS"
-String formatUzs(int amount) {
-  final digits = amount.abs().toString();
-  final buffer = StringBuffer();
-  for (var i = 0; i < digits.length; i++) {
-    if (i > 0 && (digits.length - i) % 3 == 0) buffer.write(',');
-    buffer.write(digits[i]);
-  }
-  return '${amount < 0 ? '-' : ''}$buffer UZS';
-}
-
 /// Accepts 200000, 200000.0 or "200,000" and returns 200000.
 int parseUzsAmount(Object? raw) {
   if (raw is num) return raw.round();

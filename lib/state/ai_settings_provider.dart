@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/gemini_ai_service.dart';
 import '../models/ai_suggestion.dart';
+import '../ui/widgets/uzs_format.dart';
 
 // ---------------- Services ----------------
 
@@ -67,6 +68,7 @@ class AiParserNotifier extends AsyncNotifier<AiParsedExpense?> {
     state = const AsyncLoading();
     try {
       final apiKey = await apiKeyFuture;
+      if (!ref.mounted) return;
       final result = await service.parseTelegramMessage(message, apiKey: apiKey);
       if (!ref.mounted) return; // user left the screen while Gemini was answering
       state = AsyncData(result);
@@ -106,6 +108,7 @@ class AiAdvisorNotifier extends AsyncNotifier<AiBudgetReport?> {
     state = const AsyncLoading();
     try {
       final apiKey = await apiKeyFuture;
+      if (!ref.mounted) return;
       final report = await service.generateBudgetAdvice(input, apiKey: apiKey);
       if (!ref.mounted) return;
       state = AsyncData(report);
@@ -179,6 +182,7 @@ class ChecklistNotifier extends AsyncNotifier<List<ChecklistItem>> {
     final storage = ref.watch(aiLocalStorageProvider);
     final saved = await storage.loadChecklist(groupId);
     if (saved != null) return saved;
+    if (!ref.mounted) return const [];
     await storage.saveChecklist(groupId, ChecklistItem.demoItems); // first launch: seed demo items
     return ChecklistItem.demoItems;
   }

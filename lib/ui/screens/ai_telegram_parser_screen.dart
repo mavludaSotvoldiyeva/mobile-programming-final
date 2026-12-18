@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../models/ai_suggestion.dart';
 import '../../state/ai_settings_provider.dart';
 import '../widgets/ai_state_widgets.dart';
+import '../widgets/uzs_format.dart';
 
 /// Screen 30 - paste a Telegram message, Gemini returns title, total UZS and category.
 class AiTelegramParserScreen extends ConsumerStatefulWidget {

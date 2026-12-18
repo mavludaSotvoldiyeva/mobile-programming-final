@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../models/ai_suggestion.dart';
 import '../../state/ai_settings_provider.dart';
 import '../widgets/ai_state_widgets.dart';
+import '../widgets/uzs_format.dart';
 
 /// Screen 31 - sends the flat's expenses to Gemini and shows saving tips in UZS.
 class AiBudgetAdvisorScreen extends ConsumerWidget {
