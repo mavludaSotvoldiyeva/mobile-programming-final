@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/gemini_ai_service.dart';
 import '../models/ai_suggestion.dart';
+import '../ui/widgets/uzs_format.dart';
 
 // ---------------- Services ----------------
 
@@ -67,6 +68,7 @@ class AiParserNotifier extends AsyncNotifier<AiParsedExpense?> {
     state = const AsyncLoading();
     try {
       final apiKey = await apiKeyFuture;
+      if (!ref.mounted) return;
       final result = await service.parseTelegramMessage(message, apiKey: apiKey);
       if (!ref.mounted) return; // user left the screen while Gemini was answering
       state = AsyncData(result);
@@ -79,16 +81,8 @@ class AiParserNotifier extends AsyncNotifier<AiParsedExpense?> {
 
 // ---------------- Budget advisor (Screen 31) ----------------
 
-/// WIRE-UP POINT - the only place that touches teammates' code.
-/// Replace the body with Komil's group + Mavluda's expenses for [groupId], e.g.
-///   expenses: [for (final e in groupExpenses) AdvisorExpense(title: e.title, amountUzs: e.amount, category: e.category.name)]
-/// Until then the advisor shows its Empty state.
-final advisorInputProvider = Provider.family<AdvisorInput, String>((ref, groupId) {
-  return const AdvisorInput(groupName: 'Our flat', monthlyBudgetUzs: 0, roommateCount: 4, expenses: []);
-});
-
 final aiAdvisorProvider =
-    AsyncNotifierProvider.family<AiAdvisorNotifier, AiBudgetReport?, String>(AiAdvisorNotifier.new);
+    AsyncNotifierProvider.autoDispose.family<AiAdvisorNotifier, AiBudgetReport?, String>(AiAdvisorNotifier.new);
 
 class AiAdvisorNotifier extends AsyncNotifier<AiBudgetReport?> {
   AiAdvisorNotifier(this.groupId);
@@ -98,14 +92,14 @@ class AiAdvisorNotifier extends AsyncNotifier<AiBudgetReport?> {
   @override
   FutureOr<AiBudgetReport?> build() => null;
 
-  Future<void> generate() async {
-    final input = ref.read(advisorInputProvider(groupId));
+  Future<void> generate(AdvisorInput input) async {
     if (input.expenses.isEmpty) return;
     final service = ref.read(geminiAiServiceProvider);
     final apiKeyFuture = _loadApiKey(ref);
     state = const AsyncLoading();
     try {
       final apiKey = await apiKeyFuture;
+      if (!ref.mounted) return;
       final report = await service.generateBudgetAdvice(input, apiKey: apiKey);
       if (!ref.mounted) return;
       state = AsyncData(report);
@@ -179,6 +173,7 @@ class ChecklistNotifier extends AsyncNotifier<List<ChecklistItem>> {
     final storage = ref.watch(aiLocalStorageProvider);
     final saved = await storage.loadChecklist(groupId);
     if (saved != null) return saved;
+    if (!ref.mounted) return const [];
     await storage.saveChecklist(groupId, ChecklistItem.demoItems); // first launch: seed demo items
     return ChecklistItem.demoItems;
   }

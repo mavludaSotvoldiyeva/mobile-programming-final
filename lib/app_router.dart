@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'models/ai_suggestion.dart' show AdvisorInput, AdvisorExpense;
 import 'models/expense.dart';
 import 'models/repayment.dart';
 import 'models/roommate.dart';
@@ -11,6 +12,12 @@ import 'state/member_api_provider.dart';
 import 'ui/screens/about_and_guide_screen.dart';
 import 'ui/screens/add_expense_screen.dart';
 import 'ui/screens/add_member_screen.dart';
+import 'ui/screens/ai_assistant_hub_screen.dart';
+import 'ui/screens/ai_budget_advisor_screen.dart';
+import 'ui/screens/ai_saved_insights_screen.dart';
+import 'ui/screens/ai_telegram_parser_screen.dart';
+import 'ui/screens/app_settings_screen.dart';
+import 'ui/screens/shopping_checklist_screen.dart';
 import 'ui/screens/balances_overview_screen.dart';
 import 'ui/screens/create_group_screen.dart';
 import 'ui/screens/currency_converter_screen.dart';
@@ -709,11 +716,7 @@ GoRoute(
                 name: 'ai-hub',
                 builder: (context, state) {
                   final groupId = state.pathParameters['groupId']!;
-                  return _RoutePlaceholderScreen(
-                    title: 'AI Assistant Hub',
-                    routeLabel: '/groups/$groupId/ai',
-                    groupId: groupId,
-                  );
+                  return AiAssistantHubScreen(groupId: groupId);
                 },
                 routes: [
                   GoRoute(
@@ -721,11 +724,7 @@ GoRoute(
                     name: 'ai-parser',
                     builder: (context, state) {
                       final groupId = state.pathParameters['groupId']!;
-                      return _RoutePlaceholderScreen(
-                        title: 'AI Telegram Parser',
-                        routeLabel: '/groups/$groupId/ai/parser',
-                        groupId: groupId,
-                      );
+                      return AiTelegramParserScreen(groupId: groupId);
                     },
                   ),
                   GoRoute(
@@ -733,10 +732,30 @@ GoRoute(
                     name: 'ai-advisor',
                     builder: (context, state) {
                       final groupId = state.pathParameters['groupId']!;
-                      return _RoutePlaceholderScreen(
-                        title: 'AI Budget Advisor',
-                        routeLabel: '/groups/$groupId/ai/advisor',
-                        groupId: groupId,
+                      return _GroupScopeConsumer(
+                        builder: (context, ref) {
+                          final group = ref.watch(groupProvider).findGroupById(groupId);
+                          return ValueListenableBuilder<List<Expense>>(
+                            valueListenable: _demoExpensesNotifier,
+                            builder: (context, expenses, _) => AiBudgetAdvisorScreen(
+                              groupId: groupId,
+                              input: AdvisorInput(
+                                groupName: group?.name ?? 'Our flat',
+                                monthlyBudgetUzs: group?.monthlyBudgetUzs ?? 0,
+                                roommateCount: group?.memberCount ?? 1,
+                                expenses: [
+                                  for (final expense in expenses)
+                                    if (expense.groupId == groupId)
+                                      AdvisorExpense(
+                                        title: expense.title,
+                                        amountUzs: expense.amountUzs,
+                                        category: expense.category.name,
+                                      ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
                       );
                     },
                   ),
@@ -745,11 +764,7 @@ GoRoute(
                     name: 'ai-saved-insights',
                     builder: (context, state) {
                       final groupId = state.pathParameters['groupId']!;
-                      return _RoutePlaceholderScreen(
-                        title: 'Saved AI Insights',
-                        routeLabel: '/groups/$groupId/ai/saved',
-                        groupId: groupId,
-                      );
+                      return AiSavedInsightsScreen(groupId: groupId);
                     },
                   ),
                 ],
@@ -759,11 +774,7 @@ GoRoute(
                 name: 'shopping-checklist',
                 builder: (context, state) {
                   final groupId = state.pathParameters['groupId']!;
-                  return _RoutePlaceholderScreen(
-                    title: 'Shopping Checklist',
-                    routeLabel: '/groups/$groupId/checklist',
-                    groupId: groupId,
-                  );
+                  return ShoppingChecklistScreen(groupId: groupId);
                 },
               ),
             ],
@@ -794,10 +805,7 @@ GoRoute(
       GoRoute(
         path: '/settings',
         name: 'settings',
-        builder: (context, state) => const _RoutePlaceholderScreen(
-          title: 'App Settings',
-          routeLabel: '/settings',
-        ),
+        builder: (context, state) => const AppSettingsScreen(),
       ),
       GoRoute(
         path: AboutAndGuideScreen.routePath,
