@@ -250,7 +250,7 @@ class MyGroupsListScreen extends StatelessWidget {
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _handleCreateGroup(context),
         icon: const Icon(Icons.add),
-        label: const Text('+ New Group'),
+        label: const Text('New Group'),
       ),
     );
   }
@@ -285,7 +285,7 @@ class MyGroupsListScreen extends StatelessWidget {
             FilledButton.icon(
               onPressed: () => _handleCreateGroup(context),
               icon: const Icon(Icons.add),
-              label: const Text('+ New Group'),
+              label: const Text('New Group'),
             ),
           ],
         ),
