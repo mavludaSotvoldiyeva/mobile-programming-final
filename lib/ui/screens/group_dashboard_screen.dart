@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../models/expense.dart';
@@ -13,6 +14,9 @@ class GroupDashboardScreen extends StatelessWidget {
   final Group? group;
   final int userNetBalanceUzs;
   final List<Expense> recentExpenses;
+  final bool isOwner;
+  final VoidCallback? onAddMemberByUsername;
+  final VoidCallback? onRefresh;
 
   const GroupDashboardScreen({
     super.key,
@@ -20,6 +24,9 @@ class GroupDashboardScreen extends StatelessWidget {
     this.group,
     this.userNetBalanceUzs = 0,
     this.recentExpenses = const [],
+    this.isOwner = true,
+    this.onAddMemberByUsername,
+    this.onRefresh,
   });
 
   String _formatUzs(int amount) {
@@ -153,17 +160,24 @@ class GroupDashboardScreen extends StatelessWidget {
         title: Text(displayGroup.name),
         centerTitle: true,
         actions: [
+          if (onRefresh != null)
+            IconButton(
+              icon: const Icon(Icons.refresh),
+              tooltip: 'Refresh',
+              onPressed: onRefresh,
+            ),
           IconButton(
             icon: const Icon(Icons.history_rounded),
             tooltip: 'Activity Log',
             onPressed: () =>
                 _navigate(context, '/groups/$groupId/activity'),
           ),
-          IconButton(
-            icon: const Icon(Icons.edit_outlined),
-            tooltip: 'Edit Group',
-            onPressed: () => _navigate(context, '/groups/$groupId/edit'),
-          ),
+          if (isOwner)
+            IconButton(
+              icon: const Icon(Icons.edit_outlined),
+              tooltip: 'Edit Group',
+              onPressed: () => _navigate(context, '/groups/$groupId/edit'),
+            ),
         ],
       ),
       body: SafeArea(
@@ -224,6 +238,46 @@ class GroupDashboardScreen extends StatelessWidget {
                         ),
                       ],
                     ),
+                    if (displayGroup.inviteCode.isNotEmpty) ...[
+                      const Divider(height: 22),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Invite code: ${displayGroup.inviteCode}',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: 1.0,
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.copy_rounded, size: 18),
+                            tooltip: 'Copy invite code',
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () {
+                              Clipboard.setData(
+                                ClipboardData(text: displayGroup.inviteCode),
+                              );
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Invite code copied'),
+                                ),
+                              );
+                            },
+                          ),
+                          if (isOwner && onAddMemberByUsername != null)
+                            TextButton.icon(
+                              onPressed: onAddMemberByUsername,
+                              icon: const Icon(
+                                Icons.person_add_alt_1,
+                                size: 18,
+                              ),
+                              label: const Text('Add by username'),
+                            ),
+                        ],
+                      ),
+                    ],
                   ],
                 ),
               ),

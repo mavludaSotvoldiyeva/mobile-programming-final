@@ -139,8 +139,9 @@ class GroupNotifier extends Notifier<GroupState> {
   @override
   GroupState build() {
     _changedBeforeLoad = false;
+    final storage = ref.read(groupStorageProvider);
     _loadSaved();
-    return _buildInitialDemoState();
+    return storage.seedDemoOnStartup ? _buildInitialDemoState() : GroupState();
   }
 
   Future<void> _loadSaved() async {

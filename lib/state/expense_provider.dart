@@ -39,12 +39,17 @@ class ExpenseNotifier extends Notifier<List<Expense>> {
   }
 
   Future<void> _initFromStorage() async {
-    final storage = ref.read(expenseStorageServiceProvider);
-    final saved = await storage.loadExpenses();
-    if (saved.isNotEmpty) {
-      state = saved;
-    } else {
-      await storage.saveExpenses(state);
+    try {
+      final storage = ref.read(expenseStorageServiceProvider);
+      final saved = await storage.loadExpenses();
+      if (!ref.mounted) return;
+      if (saved.isNotEmpty) {
+        state = saved;
+      } else {
+        await storage.saveExpenses(state);
+      }
+    } catch (_) {
+      // Keep current in-memory expenses if storage is unavailable (e.g. tests).
     }
   }
 

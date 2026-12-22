@@ -18,6 +18,7 @@ class RecordRepaymentScreen extends StatefulWidget {
   final List<PairwiseDebt> debts;
   final String? initialFromId;
   final String? initialToId;
+  final String? lockedFromId;
   final int? initialAmountUzs;
   final ValueChanged<Repayment>? onRepaymentRecorded;
 
@@ -28,6 +29,7 @@ class RecordRepaymentScreen extends StatefulWidget {
     this.debts = const [],
     this.initialFromId,
     this.initialToId,
+    this.lockedFromId,
     this.initialAmountUzs,
     this.onRepaymentRecorded,
   });
@@ -51,7 +53,12 @@ class _RecordRepaymentScreenState extends State<RecordRepaymentScreen> {
     super.initState();
     // Ignore route arguments that do not belong to this group.
     final ids = _members.map((r) => r.id).toSet();
-    if (ids.contains(widget.initialFromId)) _fromId = widget.initialFromId;
+    final locked = widget.lockedFromId;
+    if (locked != null && ids.contains(locked)) {
+      _fromId = locked;
+    } else if (ids.contains(widget.initialFromId)) {
+      _fromId = widget.initialFromId;
+    }
     if (ids.contains(widget.initialToId)) _toId = widget.initialToId;
     final amount = widget.initialAmountUzs;
     if (amount != null && amount > 0) _amountController.text = '$amount';
@@ -160,7 +167,9 @@ class _RecordRepaymentScreenState extends State<RecordRepaymentScreen> {
                         border: OutlineInputBorder(),
                       ),
                       items: memberItems,
-                      onChanged: (value) => setState(() => _fromId = value),
+                      onChanged: widget.lockedFromId != null
+                          ? null
+                          : (value) => setState(() => _fromId = value),
                       validator: (value) =>
                           value == null ? 'Select who paid' : null,
                     ),

@@ -10,6 +10,10 @@ class GroupStorageService {
   static const String groupsKey = 'splitsplit_groups_v1';
   static const String activityLogsKey = 'splitsplit_group_activity_v1';
 
+  /// Whether [GroupNotifier] should display seeded demo data before storage
+  /// finishes loading. Remote backends override this to `false`.
+  bool get seedDemoOnStartup => true;
+
   Future<List<T>?> _loadJsonList<T>({
     required String key,
     required String label,

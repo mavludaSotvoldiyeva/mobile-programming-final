@@ -15,6 +15,10 @@ class MyGroupsListScreen extends StatelessWidget {
   final VoidCallback? onCreateGroup;
   final ValueChanged<Group>? onGroupTap;
   final VoidCallback? onOpenArchived;
+  final VoidCallback? onJoinGroup;
+  final VoidCallback? onRefresh;
+  final VoidCallback? onSignOut;
+  final String? currentUserLabel;
 
   const MyGroupsListScreen({
     super.key,
@@ -25,6 +29,10 @@ class MyGroupsListScreen extends StatelessWidget {
     this.onCreateGroup,
     this.onGroupTap,
     this.onOpenArchived,
+    this.onJoinGroup,
+    this.onRefresh,
+    this.onSignOut,
+    this.currentUserLabel,
   });
 
   String _formatUzs(int amount) {
@@ -86,6 +94,18 @@ class MyGroupsListScreen extends StatelessWidget {
         title: const Text('My Apartment Groups'),
         centerTitle: true,
         actions: [
+          if (onJoinGroup != null)
+            IconButton(
+              icon: const Icon(Icons.group_add_outlined),
+              tooltip: 'Join by Code',
+              onPressed: onJoinGroup,
+            ),
+          if (onRefresh != null)
+            IconButton(
+              icon: const Icon(Icons.refresh),
+              tooltip: 'Refresh',
+              onPressed: onRefresh,
+            ),
           IconButton(
             icon: const Icon(Icons.archive_outlined),
             tooltip: 'Archived Groups',
@@ -106,6 +126,14 @@ class MyGroupsListScreen extends StatelessWidget {
             tooltip: 'About & Guide',
             onPressed: () => _handlePushRoute(context, '/about'),
           ),
+          if (onSignOut != null)
+            IconButton(
+              icon: const Icon(Icons.logout),
+              tooltip: currentUserLabel != null
+                  ? 'Sign out ($currentUserLabel)'
+                  : 'Sign out',
+              onPressed: onSignOut,
+            ),
         ],
       ),
       body: SafeArea(
@@ -287,6 +315,14 @@ class MyGroupsListScreen extends StatelessWidget {
               icon: const Icon(Icons.add),
               label: const Text('New Group'),
             ),
+            if (onJoinGroup != null) ...[
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                onPressed: onJoinGroup,
+                icon: const Icon(Icons.group_add_outlined),
+                label: const Text('Join by Code'),
+              ),
+            ],
           ],
         ),
       ),

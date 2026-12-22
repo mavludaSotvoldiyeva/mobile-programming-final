@@ -1,3 +1,16 @@
+import 'dart:math';
+
+/// Generates a random 6-character uppercase invite code avoiding ambiguous
+/// characters (0, O, 1, I).
+String generateInviteCode() {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  final random = Random.secure();
+  return List.generate(
+    6,
+    (_) => alphabet[random.nextInt(alphabet.length)],
+  ).join();
+}
+
 /// Data models for Apartment Groups and Group Activity Logs.
 /// Owned by Member 1 (Komil Qodirov).
 class Group {
@@ -10,6 +23,8 @@ class Group {
   final int totalSpentUzs;
   final bool isArchived;
   final DateTime createdAt;
+  final String ownerId;
+  final String inviteCode;
 
   const Group({
     required this.id,
@@ -21,6 +36,8 @@ class Group {
     this.totalSpentUzs = 0,
     this.isArchived = false,
     required this.createdAt,
+    this.ownerId = '',
+    this.inviteCode = '',
   });
 
   /// Creates an updated copy of this [Group] while keeping unchanged fields.
@@ -34,6 +51,8 @@ class Group {
     int? totalSpentUzs,
     bool? isArchived,
     DateTime? createdAt,
+    String? ownerId,
+    String? inviteCode,
   }) {
     return Group(
       id: id ?? this.id,
@@ -45,6 +64,8 @@ class Group {
       totalSpentUzs: totalSpentUzs ?? this.totalSpentUzs,
       isArchived: isArchived ?? this.isArchived,
       createdAt: createdAt ?? this.createdAt,
+      ownerId: ownerId ?? this.ownerId,
+      inviteCode: inviteCode ?? this.inviteCode,
     );
   }
 
@@ -60,6 +81,8 @@ class Group {
       'totalSpentUzs': totalSpentUzs,
       'isArchived': isArchived,
       'createdAt': createdAt.toIso8601String(),
+      'ownerId': ownerId,
+      'inviteCode': inviteCode,
     };
   }
 
@@ -77,6 +100,8 @@ class Group {
       createdAt: json['createdAt'] != null
           ? DateTime.parse(json['createdAt'] as String)
           : DateTime.now(),
+      ownerId: (json['ownerId'] as String?) ?? '',
+      inviteCode: (json['inviteCode'] as String?) ?? '',
     );
   }
 }
