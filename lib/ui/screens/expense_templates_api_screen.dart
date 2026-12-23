@@ -41,7 +41,13 @@ class ExpenseTemplatesApiScreen extends StatelessWidget {
     }
 
     String payerId = roommates.first.id;
-    final perPerson = (template.amountUzs / roommates.length).round();
+    // Same split as the balances: leftover soums go one each to some
+    // roommates, e.g. 100,000 / 3 = 33,334 + 33,333 + 33,333.
+    final baseShare = template.amountUzs ~/ roommates.length;
+    final hasLeftover = template.amountUzs % roommates.length != 0;
+    final shareText = hasLeftover
+        ? '${formatUzs(baseShare)} or ${formatUzs(baseShare + 1)} each'
+        : '${formatUzs(baseShare)} each';
 
     final confirmedPayer = await showDialog<String>(
       context: context,
@@ -54,7 +60,7 @@ class ExpenseTemplatesApiScreen extends StatelessWidget {
             children: [
               Text(
                 '${formatUzs(template.amountUzs)} ÷ ${roommates.length} '
-                '= ${formatUzs(perPerson)} each',
+                '= $shareText',
               ),
               const SizedBox(height: 16),
               DropdownButtonFormField<String>(
