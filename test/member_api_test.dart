@@ -190,6 +190,27 @@ void main() {
       expect(container.read(memberProvider).map((r) => r.name), ['Ali K', 'Bek']);
     });
 
+    test('a refresh keeps showing the current roommates until reloaded',
+        () async {
+      final storage = _SlowStorage();
+      final container = ProviderContainer(
+        overrides: [memberStorageProvider.overrideWithValue(storage)],
+      );
+      addTearDown(container.dispose);
+      container.read(memberProvider);
+      storage.finishLoading();
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+
+      // Like a refresh after a change on the server.
+      container.invalidate(memberProvider);
+      expect(container.read(memberProvider).map((r) => r.name), ['Ali', 'Bek']);
+    });
+
+    test('roommate count text uses the right word', () {
+      expect(roommateCountText(1), '1 roommate');
+      expect(roommateCountText(4), '4 roommates');
+    });
+
     test('nothing is saved when the saved roommates cannot be loaded',
         () async {
       final storage = _SlowStorage(failLoading: true);
