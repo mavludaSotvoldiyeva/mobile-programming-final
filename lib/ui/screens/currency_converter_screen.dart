@@ -41,7 +41,8 @@ class _CurrencyConverterScreenState extends State<CurrencyConverterScreen> {
   double? get _amount {
     final cleaned = _amountController.text.replaceAll(',', '').trim();
     final value = double.tryParse(cleaned);
-    if (value == null || value <= 0) return null;
+    // isFinite rejects typed values like "1e999" or "NaN".
+    if (value == null || !value.isFinite || value <= 0) return null;
     return value;
   }
 
