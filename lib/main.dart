@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
 import 'app_router.dart';
 import 'data/supabase/backend_client.dart';
 import 'data/supabase/supabase_config.dart';
+import 'state/ai_settings_provider.dart';
 import 'state/auth_provider.dart';
 import 'ui/screens/my_groups_list_screen.dart';
 import 'ui/screens/welcome_splash_screen.dart';
@@ -72,11 +73,23 @@ class _SplitSplitAppState extends ConsumerState<SplitSplitApp> {
       _routerRefresh.value++;
     });
 
+    // Theme chosen on the Settings screen (System / Light / Dark).
+    final themeMode =
+        ref.watch(appSettingsProvider).value?.themeMode ?? ThemeMode.system;
+
     return MaterialApp.router(
       title: 'SplitSplit',
       debugShowCheckedModeBanner: false,
+      themeMode: themeMode,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal),
+        useMaterial3: true,
+      ),
+      darkTheme: ThemeData(
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: Colors.teal,
+          brightness: Brightness.dark,
+        ),
         useMaterial3: true,
       ),
       routerConfig: _router,

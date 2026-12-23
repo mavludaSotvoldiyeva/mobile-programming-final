@@ -93,8 +93,9 @@ class _RateCard extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final isUp = rate.diffUzs > 0;
     final isDown = rate.diffUzs < 0;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final diffColor = isUp
-        ? Colors.green.shade700
+        ? (isDark ? Colors.green.shade200 : Colors.green.shade700)
         : (isDown ? colorScheme.error : colorScheme.outline);
 
     return Card(

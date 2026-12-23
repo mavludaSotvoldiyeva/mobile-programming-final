@@ -71,8 +71,9 @@ class GroupDashboardScreen extends StatelessWidget {
             .clamp(0.0, 1.0)
         : 0.0;
 
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final balanceColor = userNetBalanceUzs > 0
-        ? Colors.green.shade700
+        ? (isDark ? Colors.green.shade200 : Colors.green.shade700)
         : userNetBalanceUzs < 0
             ? colorScheme.error
             : colorScheme.onSurface;
