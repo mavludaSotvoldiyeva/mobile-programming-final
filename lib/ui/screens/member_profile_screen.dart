@@ -13,7 +13,15 @@ class MemberProfileScreen extends StatelessWidget {
   final String groupId;
   final String memberId;
   final Roommate? roommate;
+
+  /// Removes the roommate. When null (e.g. the signed-in user is not the
+  /// group owner), the Remove button is hidden.
   final ValueChanged<String>? onRemoveMember;
+
+  /// Unpaid debts this roommate still has in Settle Up (owing or owed).
+  /// A roommate can only be removed when this is 0, otherwise Settle Up
+  /// would show debts of a person who is no longer in the group.
+  final int openDebtCount;
 
   const MemberProfileScreen({
     super.key,
@@ -21,6 +29,7 @@ class MemberProfileScreen extends StatelessWidget {
     required this.memberId,
     this.roommate,
     this.onRemoveMember,
+    this.openDebtCount = 0,
   });
 
   /// Copies "@username" so it can be pasted into Telegram search.
@@ -32,7 +41,42 @@ class MemberProfileScreen extends StatelessWidget {
     );
   }
 
+  /// Explains why [member] cannot be removed yet and offers Settle Up.
+  Future<void> _showSettleUpFirst(BuildContext context, Roommate member) async {
+    final debtsText =
+        openDebtCount == 1 ? '1 unpaid debt' : '$openDebtCount unpaid debts';
+    final openSettleUp = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Settle Up First'),
+        content: Text(
+          '${member.name} still has $debtsText in this group. '
+          'Record the repayments in Settle Up, then remove them.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Close'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Open Settle Up'),
+          ),
+        ],
+      ),
+    );
+    if (openSettleUp == true &&
+        context.mounted &&
+        GoRouter.maybeOf(context) != null) {
+      context.go('/groups/$groupId/settle-up');
+    }
+  }
+
   Future<void> _confirmRemove(BuildContext context, Roommate member) async {
+    if (openDebtCount > 0) {
+      await _showSettleUpFirst(context, member);
+      return;
+    }
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -171,18 +215,20 @@ class MemberProfileScreen extends StatelessWidget {
             child: Text('Edit Roommate'),
           ),
         ),
-        const SizedBox(height: 12),
-        OutlinedButton.icon(
-          onPressed: () => _confirmRemove(context, member),
-          style: OutlinedButton.styleFrom(
-            foregroundColor: colorScheme.error,
+        if (onRemoveMember != null) ...[
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: () => _confirmRemove(context, member),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: colorScheme.error,
+            ),
+            icon: const Icon(Icons.person_remove_outlined),
+            label: const Padding(
+              padding: EdgeInsets.symmetric(vertical: 14),
+              child: Text('Remove from Group'),
+            ),
           ),
-          icon: const Icon(Icons.person_remove_outlined),
-          label: const Padding(
-            padding: EdgeInsets.symmetric(vertical: 14),
-            child: Text('Remove from Group'),
-          ),
-        ),
+        ],
       ],
     );
   }

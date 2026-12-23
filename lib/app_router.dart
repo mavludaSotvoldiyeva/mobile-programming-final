@@ -806,16 +806,41 @@ GoRouter createAppRouter({
                       final groupId = state.pathParameters['groupId']!;
                       final memberId = state.pathParameters['memberId']!;
                       return _GroupScopeConsumer(
-                        builder: (context, ref) => MemberProfileScreen(
-                          groupId: groupId,
-                          memberId: memberId,
-                          roommate:
-                              findRoommate(ref.watch(memberProvider), memberId),
-                          onRemoveMember: (id) {
-                            ref.read(memberProvider.notifier).removeMember(id);
-                            _syncMemberCount(ref, groupId);
-                          },
-                        ),
+                        builder: (context, ref) {
+                          // Signed in, only the owner can remove others and
+                          // anyone can remove themselves (same as the server).
+                          final canRemove =
+                              _isCurrentUserGroupOwner(ref, groupId) ||
+                                  memberId == _currentMemberId(ref, groupId);
+                          final openDebtCount = _groupDebts(
+                            ref,
+                            groupId,
+                            ref.watch(balanceProvider),
+                          )
+                              .where(
+                                (d) =>
+                                    d.fromMemberId == memberId ||
+                                    d.toMemberId == memberId,
+                              )
+                              .length;
+                          return MemberProfileScreen(
+                            groupId: groupId,
+                            memberId: memberId,
+                            roommate: findRoommate(
+                              ref.watch(memberProvider),
+                              memberId,
+                            ),
+                            openDebtCount: openDebtCount,
+                            onRemoveMember: !canRemove
+                                ? null
+                                : (id) {
+                                    ref
+                                        .read(memberProvider.notifier)
+                                        .removeMember(id);
+                                    _syncMemberCount(ref, groupId);
+                                  },
+                          );
+                        },
                       );
                     },
                     routes: [
@@ -834,7 +859,7 @@ GoRouter createAppRouter({
                                   if (r.id != memberId) r.name,
                               ],
                               initialRoommate: findRoommate(
-                                ref.read(memberProvider),
+                                ref.watch(memberProvider),
                                 memberId,
                               ),
                               onMemberUpdated: (updated) => ref
