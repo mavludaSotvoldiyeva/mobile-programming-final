@@ -45,18 +45,25 @@ final memberStorageProvider = Provider<MemberStorageService>(
   (ref) => MemberStorageService(),
 );
 
-/// Holds every roommate of every group and saves each change on the phone.
+/// Holds every roommate of every group and saves each change.
 /// Flow: start with demo roommates -> load the saved list -> after every
 /// add / edit / remove, save the whole list again.
+/// A change made while the list is still loading waits for the load and is
+/// then applied to the loaded list, so saving can never replace roommates
+/// that were not loaded yet. When loading fails, nothing is saved.
 /// Owned by Member 4 (Dilnavoz Sultonova).
 class MemberNotifier extends Notifier<List<Roommate>> {
-  /// True once the user changed something, so a slow load cannot
-  /// overwrite their change with older saved data.
-  bool _changedBeforeLoad = false;
+  bool _loading = true;
+  bool _loadFailed = false;
+
+  /// Changes made while loading, applied again on top of the loaded list.
+  final List<List<Roommate> Function(List<Roommate>)> _pending = [];
 
   @override
   List<Roommate> build() {
-    _changedBeforeLoad = false;
+    _loading = true;
+    _loadFailed = false;
+    _pending.clear();
     _loadSaved();
     return demoRoommates;
   }
@@ -65,38 +72,55 @@ class MemberNotifier extends Notifier<List<Roommate>> {
     final storage = ref.read(memberStorageProvider);
     try {
       final saved = await storage.loadMembers();
-      if (!ref.mounted || _changedBeforeLoad) return;
-      if (saved == null) {
-        // First launch: save the demo roommates right away.
-        await storage.saveMembers(state);
-      } else {
-        state = saved;
+      if (!ref.mounted) return;
+      var next = saved ?? demoRoommates;
+      for (final change in _pending) {
+        next = change(next);
+      }
+      state = next;
+      _loading = false;
+      // First launch (nothing saved yet) or changes made while loading.
+      if (saved == null || _pending.isNotEmpty) {
+        _pending.clear();
+        await _save(next);
       }
     } catch (error) {
-      // Storage unavailable or damaged: keep the demo roommates.
+      // Storage unavailable or damaged: keep what is shown, save nothing.
+      _loading = false;
+      _loadFailed = true;
+      _pending.clear();
       debugPrint('Could not load roommates: $error');
     }
   }
 
   void addMember(Roommate roommate) {
-    _setAndSave([...state, roommate]);
+    _change((list) => [...list, roommate]);
   }
 
   void updateMember(Roommate updated) {
-    _setAndSave([
-      for (final roommate in state)
-        roommate.id == updated.id ? updated : roommate,
-    ]);
+    _change((list) => [
+          for (final roommate in list)
+            roommate.id == updated.id ? updated : roommate,
+        ]);
   }
 
   void removeMember(String memberId) {
-    _setAndSave(state.where((roommate) => roommate.id != memberId).toList());
+    _change(
+      (list) => list.where((roommate) => roommate.id != memberId).toList(),
+    );
   }
 
-  void _setAndSave(List<Roommate> next) {
-    _changedBeforeLoad = true;
-    state = next;
-    _save(next);
+  void _change(List<Roommate> Function(List<Roommate>) change) {
+    state = change(state);
+    if (_loading) {
+      _pending.add(change);
+      return;
+    }
+    if (_loadFailed) {
+      debugPrint('Roommates not saved: the saved list could not be loaded.');
+      return;
+    }
+    _save(state);
   }
 
   Future<void> _save(List<Roommate> roommates) async {
