@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -5,9 +6,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:split_split/data/currency_api_service.dart';
+import 'package:split_split/data/member_storage_service.dart';
 import 'package:split_split/models/roommate.dart';
 import 'package:split_split/state/member_api_provider.dart';
 import 'package:split_split/ui/screens/add_member_screen.dart';
+import 'package:split_split/ui/screens/member_profile_screen.dart';
 import 'package:split_split/ui/screens/members_list_screen.dart';
 import 'package:split_split/ui/widgets/async_state_view.dart';
 
@@ -162,4 +165,115 @@ void main() {
       expect(names.length, 5);
     });
   });
+
+  group('Member 4 - safe saving and removing', () {
+    test('a change made while roommates load keeps the loaded roommates',
+        () async {
+      final storage = _SlowStorage();
+      final container = ProviderContainer(
+        overrides: [memberStorageProvider.overrideWithValue(storage)],
+      );
+      addTearDown(container.dispose);
+      container.read(memberProvider);
+
+      // Rename Ali before the saved list has arrived.
+      container.read(memberProvider.notifier).updateMember(
+            const Roommate(id: 'r-1', groupId: 'g', name: 'Ali K'),
+          );
+      expect(storage.savedLists, isEmpty);
+
+      storage.finishLoading();
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+
+      // The rename was applied to the loaded list, nobody was dropped.
+      expect(storage.savedLists.single.map((r) => r.name), ['Ali K', 'Bek']);
+      expect(container.read(memberProvider).map((r) => r.name), ['Ali K', 'Bek']);
+    });
+
+    test('nothing is saved when the saved roommates cannot be loaded',
+        () async {
+      final storage = _SlowStorage(failLoading: true);
+      final container = ProviderContainer(
+        overrides: [memberStorageProvider.overrideWithValue(storage)],
+      );
+      addTearDown(container.dispose);
+      container.read(memberProvider);
+      storage.finishLoading();
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+
+      container.read(memberProvider.notifier).addMember(
+            const Roommate(id: 'r-3', groupId: 'g', name: 'Sara'),
+          );
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+
+      expect(storage.savedLists, isEmpty);
+    });
+
+    testWidgets('a roommate with unpaid debts cannot be removed',
+        (WidgetTester tester) async {
+      // Tall screen, so every button of the profile is built.
+      tester.view.physicalSize = const Size(800, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      String? removedId;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MemberProfileScreen(
+            groupId: 'g',
+            memberId: 'member-4',
+            roommate: const Roommate(id: 'member-4', groupId: 'g', name: 'Dilnavoz'),
+            openDebtCount: 2,
+            onRemoveMember: (id) => removedId = id,
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Remove from Group'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Settle Up First'), findsOneWidget);
+      expect(find.textContaining('2 unpaid debts'), findsOneWidget);
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
+      expect(removedId, isNull);
+
+      // Without permission to remove (not the owner), the button is hidden.
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: MemberProfileScreen(
+            groupId: 'g',
+            memberId: 'member-4',
+            roommate: Roommate(id: 'member-4', groupId: 'g', name: 'Dilnavoz'),
+          ),
+        ),
+      );
+      expect(find.text('Remove from Group'), findsNothing);
+    });
+  });
+}
+
+/// Storage whose loading finishes only when the test says so.
+class _SlowStorage extends MemberStorageService {
+  _SlowStorage({this.failLoading = false});
+
+  final bool failLoading;
+  final _loading = Completer<void>();
+  final List<List<Roommate>> savedLists = [];
+
+  void finishLoading() => _loading.complete();
+
+  @override
+  Future<List<Roommate>?> loadMembers() async {
+    await _loading.future;
+    if (failLoading) throw const FormatException('Saved roommates are damaged');
+    return const [
+      Roommate(id: 'r-1', groupId: 'g', name: 'Ali'),
+      Roommate(id: 'r-2', groupId: 'g', name: 'Bek'),
+    ];
+  }
+
+  @override
+  Future<void> saveMembers(List<Roommate> roommates) async {
+    savedLists.add(roommates);
+  }
 }
