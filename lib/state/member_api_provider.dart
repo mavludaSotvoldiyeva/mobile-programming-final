@@ -65,7 +65,8 @@ class MemberNotifier extends Notifier<List<Roommate>> {
     _loadFailed = false;
     _pending.clear();
     _loadSaved();
-    return demoRoommates;
+    // On a refresh, keep showing the current list until the new one arrives.
+    return stateOrNull ?? demoRoommates;
   }
 
   Future<void> _loadSaved() async {
