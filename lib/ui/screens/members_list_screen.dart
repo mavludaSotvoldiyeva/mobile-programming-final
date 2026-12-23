@@ -62,8 +62,9 @@ class _MembersListScreenState extends State<MembersListScreen> {
                       alignment: Alignment.centerLeft,
                       child: Text(
                         _query.trim().isEmpty
-                            ? '${roommates.length} roommates'
-                            : '${visible.length} of ${roommates.length} roommates',
+                            ? roommateCountText(roommates.length)
+                            : '${visible.length} of '
+                                '${roommateCountText(roommates.length)}',
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                     ),
@@ -158,6 +159,10 @@ class _MembersListScreenState extends State<MembersListScreen> {
     );
   }
 }
+
+/// "1 roommate" or "4 roommates".
+String roommateCountText(int count) =>
+    count == 1 ? '1 roommate' : '$count roommates';
 
 /// Keeps roommates whose name, Telegram username or room note contains
 /// [query] (case-insensitive). An empty query keeps everyone.
