@@ -38,16 +38,35 @@ class _EditMemberScreenState extends State<EditMemberScreen> {
   late final TextEditingController _roomNoteController;
   late final TextEditingController _phoneController;
 
+  /// True once the fields show the roommate's saved values.
+  bool _filled = false;
+
   @override
   void initState() {
     super.initState();
-    final roommate = widget.initialRoommate;
-    _nameController = TextEditingController(text: roommate?.name ?? '');
-    _telegramController =
-        TextEditingController(text: roommate?.telegramUsername ?? '');
-    _roomNoteController =
-        TextEditingController(text: roommate?.roomNote ?? '');
-    _phoneController = TextEditingController(text: roommate?.phoneNote ?? '');
+    _nameController = TextEditingController();
+    _telegramController = TextEditingController();
+    _roomNoteController = TextEditingController();
+    _phoneController = TextEditingController();
+    _fillFields(widget.initialRoommate);
+  }
+
+  /// The roommate can arrive after the first build (e.g. the page was
+  /// opened directly while roommates were still loading).
+  @override
+  void didUpdateWidget(EditMemberScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _fillFields(widget.initialRoommate);
+  }
+
+  /// Fills the fields once, so the user's typing is never overwritten.
+  void _fillFields(Roommate? roommate) {
+    if (_filled || roommate == null) return;
+    _nameController.text = roommate.name;
+    _telegramController.text = roommate.telegramUsername;
+    _roomNoteController.text = roommate.roomNote;
+    _phoneController.text = roommate.phoneNote;
+    _filled = true;
   }
 
   @override
@@ -71,6 +90,15 @@ class _EditMemberScreenState extends State<EditMemberScreen> {
       return 'A roommate with this name already exists';
     }
     return null;
+  }
+
+  /// Same rule as Add Member, but an unchanged username is always accepted:
+  /// account usernames from Sign Up may be shorter than 5 characters.
+  String? _validateTelegram(String? value) {
+    final unchanged = cleanTelegramUsername(value ?? '') ==
+        (widget.initialRoommate?.telegramUsername ?? '');
+    if (unchanged) return null;
+    return validateTelegramUsername(value);
   }
 
   String? _validatePhone(String? value) {
@@ -146,7 +174,7 @@ class _EditMemberScreenState extends State<EditMemberScreen> {
                     border: OutlineInputBorder(),
                     prefixIcon: Icon(Icons.alternate_email),
                   ),
-                  validator: validateTelegramUsername,
+                  validator: _validateTelegram,
                 ),
                 const SizedBox(height: 16),
                 TextFormField(
