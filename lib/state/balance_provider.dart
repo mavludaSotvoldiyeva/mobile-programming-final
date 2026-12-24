@@ -133,19 +133,30 @@ final repaymentStorageProvider = Provider<RepaymentStorageService>(
 
 /// Riverpod state for repayments. Balances and debts are never stored:
 /// screens derive them from expenses plus this list with the functions above.
-/// Flow: start empty -> load the saved repayments from shared_preferences ->
-/// after every add / remove, save the whole list again.
+/// Flow: start empty -> load the saved repayments (shared_preferences, or
+/// Supabase when logged in) -> after every add / remove, save the whole list.
+/// If loading failed for a temporary reason (no internet, timeout), the load
+/// is tried again before the next save, so no repayment is silently dropped.
 class BalanceNotifier extends Notifier<List<Repayment>> {
-  /// Completes when the saved repayments have been loaded (or loading failed).
+  /// Completes when the latest load attempt has finished.
   late Future<void> _loaded;
 
-  /// True when the saved data could not be read. Saving is then skipped,
-  /// so damaged data is kept for inspection instead of being overwritten.
-  bool _loadFailed = false;
+  /// True when the saved data is damaged (a [FormatException]). Saving is then
+  /// skipped for good, so damaged data is kept instead of being overwritten.
+  bool _dataDamaged = false;
+
+  /// True when the last load failed for another reason, such as no internet.
+  /// The next save loads again first, then saves.
+  bool _loadPending = false;
+
+  /// The load retry that is running now, shared by saves that overlap.
+  Future<void>? _retry;
 
   @override
   List<Repayment> build() {
-    _loadFailed = false;
+    _dataDamaged = false;
+    _loadPending = false;
+    _retry = null;
     _loaded = _loadSaved();
     return const [];
   }
@@ -157,15 +168,19 @@ class BalanceNotifier extends Notifier<List<Repayment>> {
     try {
       final saved = await ref.read(repaymentStorageProvider).loadRepayments();
       if (!ref.mounted) return;
+      _loadPending = false;
       // Keep any repayment the user recorded while loading was running.
       final savedIds = {for (final repayment in saved) repayment.id};
       state = [
         ...saved,
         ...state.where((repayment) => !savedIds.contains(repayment.id)),
       ];
+    } on FormatException catch (error) {
+      _dataDamaged = true;
+      debugPrint('Saved repayments are damaged: $error');
     } catch (error) {
-      _loadFailed = true;
-      debugPrint('Could not load repayments: $error');
+      _loadPending = true;
+      debugPrint('Could not load repayments, will retry: $error');
     }
   }
 
@@ -209,13 +224,28 @@ class BalanceNotifier extends Notifier<List<Repayment>> {
   Future<void> _save() async {
     await _loaded;
     if (!ref.mounted) return;
-    if (_loadFailed) {
+    if (_loadPending) {
+      // The first load failed (e.g. offline): try it again now. Only one
+      // retry runs at a time; later saves wait for the same attempt.
+      _retry ??= _loadSaved().whenComplete(() => _retry = null);
+      _loaded = _retry!;
+      await _loaded;
+      if (!ref.mounted) return;
+    }
+    if (_dataDamaged) {
       debugPrint('Repayments not saved: the saved data could not be read.');
+      return;
+    }
+    if (_loadPending) {
+      debugPrint(
+        'Repayments not saved yet: still offline. Retry on next change.',
+      );
       return;
     }
     try {
       await ref.read(repaymentStorageProvider).saveRepayments(state);
     } catch (error) {
+      // The whole list is saved again on the next change.
       debugPrint('Could not save repayments: $error');
     }
   }
