@@ -273,6 +273,20 @@ begin
 end;
 $$;
 
+create or replace function public.is_username_taken(target_username text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.profiles
+    where lower(username) = lower(trim(leading '@' from trim(target_username)))
+  );
+$$;
+
+grant execute on function public.is_username_taken(text) to anon, authenticated;
 grant execute on function public.is_group_member(text) to authenticated;
 grant execute on function public.join_group_by_code(text) to authenticated;
 grant execute on function public.add_member_by_username(text, text) to authenticated;

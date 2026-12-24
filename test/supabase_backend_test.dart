@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:split_split/app_router.dart';
 import 'package:split_split/data/supabase/backend_client.dart';
 import 'package:split_split/data/supabase/supabase_storage_adapters.dart';
 import 'package:split_split/main.dart';
@@ -10,6 +12,7 @@ import 'package:split_split/models/expense.dart';
 import 'package:split_split/models/group.dart';
 import 'package:split_split/models/repayment.dart';
 import 'package:split_split/models/roommate.dart';
+import 'package:split_split/state/ai_settings_provider.dart';
 import 'package:split_split/state/auth_provider.dart';
 
 class _UserRecord {
@@ -762,6 +765,126 @@ void main() {
       await tester.tap(find.text('Settle Up').first);
       await _settle(tester);
       expect(find.textContaining('Everyone is settled up'), findsOneWidget);
+    });
+
+    test('duplicate username registration is rejected cleanly', () async {
+      await backend.signUp(
+        email: 'first@test.uz',
+        password: 'password1',
+        username: 'komil',
+        displayName: 'Komil',
+      );
+      await backend.signOut();
+
+      await expectLater(
+        () => backend.signUp(
+          email: 'second@test.uz',
+          password: 'password2',
+          username: '@KOMIL',
+          displayName: 'Second Komil',
+        ),
+        throwsA(
+          isA<Exception>().having(
+            (e) => e.toString(),
+            'message',
+            contains('Username already taken'),
+          ),
+        ),
+      );
+      // Rejected signup must not leave the second user signed in.
+      expect(backend.currentUser, isNull);
+    });
+
+    testWidgets(
+        'activity log displays added expenses and recorded repayments under filter tabs',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp.router(
+            routerConfig: createAppRouter(
+              initialLocation: '/groups/chilonzor-flat-42',
+            ),
+          ),
+        ),
+      );
+      await _settle(tester);
+
+      // Add an expense through the UI route.
+      await tester.tap(find.text('Add Expense'));
+      await _settle(tester);
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Expense Title'),
+        'Cleaning Soap',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Amount (UZS)'),
+        '40000',
+      );
+      final saveExpenseBtn = find.text('Save Expense');
+      await tester.drag(find.byType(ListView).first, const Offset(0, -300));
+      await _settle(tester);
+      await tester.tap(saveExpenseBtn);
+      await _settle(tester);
+
+      // Navigate back to dashboard (AddExpense popped to Expenses list).
+      await tester.pageBack();
+      await _settle(tester);
+
+      // Record a repayment through the UI route.
+      await tester.tap(find.text('Settle Up').first);
+      await _settle(tester);
+      await tester.tap(find.text('Nurlan owes Komil'));
+      await _settle(tester);
+      await tester.tap(find.text('Save Repayment'));
+      await _settle(tester);
+
+      // Navigate back to dashboard and open Activity Log.
+      await tester.pageBack();
+      await _settle(tester);
+      await tester.tap(find.byTooltip('Activity Log'));
+      await _settle(tester);
+
+      // Filter by Expenses.
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Expenses'));
+      await _settle(tester);
+      expect(
+        find.text('Expense added: Cleaning Soap (40,000 UZS)'),
+        findsOneWidget,
+      );
+
+      // Filter by Repayments.
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Repayments'));
+      await _settle(tester);
+      expect(
+        find.textContaining('Repayment recorded: Nurlan paid Komil'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets(
+        'updating appSettingsProvider themeMode updates MaterialApp themeMode',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const SplitSplitApp(),
+        ),
+      );
+      await _settle(tester);
+
+      await container
+          .read(appSettingsProvider.notifier)
+          .updateSettings(themeMode: ThemeMode.dark);
+      await _settle(tester);
+
+      final materialApp =
+          tester.widget<MaterialApp>(find.byType(MaterialApp));
+      expect(materialApp.themeMode, ThemeMode.dark);
     });
   });
 }

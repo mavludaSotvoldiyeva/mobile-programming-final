@@ -188,6 +188,20 @@ class SupabaseBackendClient implements BackendClient {
     final cleanUsername = _cleanUsername(username);
     final cleanName = displayName.trim();
     try {
+      var usernameTaken = false;
+      try {
+        final res = await _client.rpc(
+          'is_username_taken',
+          params: {'target_username': cleanUsername},
+        );
+        usernameTaken = res == true;
+      } catch (_) {
+        // Ignore if the optional RPC hasn't been deployed to Supabase yet.
+      }
+      if (usernameTaken) {
+        throw Exception('Username "$cleanUsername" is already taken.');
+      }
+
       final response = await _client.auth.signUp(
         email: email.trim(),
         password: password,
@@ -204,18 +218,46 @@ class SupabaseBackendClient implements BackendClient {
         return const AuthSignUpResult(needsEmailConfirmation: true);
       }
 
-      // Ensure profile exists with the chosen username & display name.
-      await _client.from('profiles').upsert({
-        'id': authUser.id,
-        'username': cleanUsername,
-        'display_name': cleanName,
-      });
+      // Prefer the row created by the `handle_new_user()` trigger so a
+      // suffixed username never triggers a duplicate-key upsert error.
+      final existing = await _client
+          .from('profiles')
+          .select()
+          .eq('id', authUser.id)
+          .maybeSingle();
+
+      String savedUsername = cleanUsername;
+      String savedName = cleanName;
+      if (existing != null) {
+        savedUsername = (existing['username'] as String?) ?? cleanUsername;
+        savedName = (existing['display_name'] as String?) ?? cleanName;
+      } else {
+        try {
+          await _client.from('profiles').insert({
+            'id': authUser.id,
+            'username': cleanUsername,
+            'display_name': cleanName,
+          });
+        } on PostgrestException catch (error) {
+          if (error.code == '23505') {
+            savedUsername =
+                '${cleanUsername}_${authUser.id.replaceAll('-', '').substring(0, 4)}';
+            await _client.from('profiles').insert({
+              'id': authUser.id,
+              'username': savedUsername,
+              'display_name': cleanName,
+            });
+          } else {
+            rethrow;
+          }
+        }
+      }
 
       final appUser = AppUser(
         id: authUser.id,
         email: authUser.email ?? email.trim(),
-        username: cleanUsername,
-        displayName: cleanName,
+        username: savedUsername,
+        displayName: savedName,
       );
       _cachedUser = appUser;
       return AuthSignUpResult(user: appUser);

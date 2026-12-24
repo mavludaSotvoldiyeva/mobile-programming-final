@@ -51,6 +51,7 @@ import 'ui/screens/welcome_splash_screen.dart';
 import 'ui/screens/expense_category_screen.dart';
 import 'ui/screens/expense_search_screen.dart';
 import 'ui/screens/monthly_budget_screen.dart';
+import 'ui/widgets/uzs_format.dart' show formatUzs;
 
 // All domain data lives in Riverpod providers (groupProvider, memberProvider,
 // expenseProvider, balanceProvider). When Supabase is configured, main.dart
@@ -88,6 +89,13 @@ Map<String, String> _memberNames(WidgetRef ref, String groupId) => {
   for (final roommate in _groupRoommates(ref, groupId))
     roommate.id: roommate.name,
 };
+
+String _memberNameById(WidgetRef ref, String groupId, String memberId) {
+  for (final roommate in roommatesInGroup(ref.read(memberProvider), groupId)) {
+    if (roommate.id == memberId) return roommate.name;
+  }
+  return memberId;
+}
 
 /// Keeps the group's memberCount in sync after a roommate change.
 void _syncMemberCount(WidgetRef ref, String groupId) {
@@ -406,6 +414,12 @@ GoRouter createAppRouter({
                                   .read(expenseProvider.notifier)
                                   .addExpense(newExpense),
                             );
+                            ref.read(groupProvider.notifier).logActivity(
+                                  groupId: groupId,
+                                  type: 'expense',
+                                  message:
+                                      'Expense added: ${newExpense.title} (${formatUzs(newExpense.amountUzs)})',
+                                );
                           },
                         ),
                       );
@@ -452,11 +466,17 @@ GoRouter createAppRouter({
                               '/groups/$groupId/expenses/$expenseId/edit',
                             ),
                             onDeleteExpense: (id) {
+                              final deletedTitle = expense?.title ?? id;
                               unawaited(
                                 ref
                                     .read(expenseProvider.notifier)
                                     .deleteExpense(id),
                               );
+                              ref.read(groupProvider.notifier).logActivity(
+                                    groupId: groupId,
+                                    type: 'expense',
+                                    message: 'Expense deleted: $deletedTitle',
+                                  );
                             },
                           );
                         },
@@ -486,6 +506,12 @@ GoRouter createAppRouter({
                                         .read(expenseProvider.notifier)
                                         .updateExpense(updatedExpense),
                                   );
+                                  ref.read(groupProvider.notifier).logActivity(
+                                        groupId: groupId,
+                                        type: 'expense',
+                                        message:
+                                            'Expense updated: ${updatedExpense.title} (${formatUzs(updatedExpense.amountUzs)})',
+                                      );
                                 },
                               );
                             },
@@ -645,12 +671,31 @@ GoRouter createAppRouter({
                           initialToId: query['to'],
                           lockedFromId: myId,
                           initialAmountUzs: int.tryParse(query['amount'] ?? ''),
-                          onRepaymentRecorded: (repayment) => ref
-                              .read(balanceProvider.notifier)
-                              .addRepayment(
-                                repayment,
-                                expenses: ref.read(expenseProvider),
-                              ),
+                          onRepaymentRecorded: (repayment) {
+                            final saveFuture = ref
+                                .read(balanceProvider.notifier)
+                                .addRepayment(
+                                  repayment,
+                                  expenses: ref.read(expenseProvider),
+                                );
+                            unawaited(saveFuture);
+                            final fromName = _memberNameById(
+                              ref,
+                              groupId,
+                              repayment.fromMemberId,
+                            );
+                            final toName = _memberNameById(
+                              ref,
+                              groupId,
+                              repayment.toMemberId,
+                            );
+                            ref.read(groupProvider.notifier).logActivity(
+                                  groupId: groupId,
+                                  type: 'repayment',
+                                  message:
+                                      'Repayment recorded: $fromName paid $toName (${formatUzs(repayment.amountUzs)})',
+                                );
+                          },
                         );
                       });
                     },
@@ -725,9 +770,33 @@ GoRouter createAppRouter({
                           repayment: repayment,
                           memberNames: _memberNames(ref, groupId),
                           onDeleteRepayment: canDelete
-                              ? (id) => ref
-                                  .read(balanceProvider.notifier)
-                                  .removeRepayment(id)
+                              ? (id) {
+                                  final fromName = repayment != null
+                                      ? _memberNameById(
+                                          ref,
+                                          groupId,
+                                          repayment.fromMemberId,
+                                        )
+                                      : '';
+                                  final toName = repayment != null
+                                      ? _memberNameById(
+                                          ref,
+                                          groupId,
+                                          repayment.toMemberId,
+                                        )
+                                      : '';
+                                  final amount = repayment?.amountUzs;
+                                  ref
+                                      .read(balanceProvider.notifier)
+                                      .removeRepayment(id);
+                                  ref.read(groupProvider.notifier).logActivity(
+                                        groupId: groupId,
+                                        type: 'repayment',
+                                        message: amount != null
+                                            ? 'Repayment reverted: $fromName to $toName (${formatUzs(amount)})'
+                                            : 'Repayment reverted: $id',
+                                      );
+                                }
                               : null,
                         );
                       });
@@ -901,6 +970,12 @@ GoRouter createAppRouter({
                                 .read(expenseProvider.notifier)
                                 .addExpense(newExpense),
                           );
+                          ref.read(groupProvider.notifier).logActivity(
+                                groupId: groupId,
+                                type: 'expense',
+                                message:
+                                    'Expense added: ${newExpense.title} (${formatUzs(newExpense.amountUzs)})',
+                              );
                         },
                       );
                     },
