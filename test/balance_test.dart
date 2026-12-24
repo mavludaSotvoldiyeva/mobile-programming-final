@@ -809,6 +809,44 @@ void main() {
       expect(await savedJson(), isEmpty);
     });
 
+    test('retries a failed (offline) load before saving', () async {
+      final storage = _FlakyRepaymentStorage(
+        failingLoads: 1,
+        remote: [repayment(id: 'remote-1', amount: 10000)],
+      );
+      final container = ProviderContainer(
+        overrides: [repaymentStorageProvider.overrideWithValue(storage)],
+      );
+      addTearDown(container.dispose);
+      final notifier = container.read(balanceProvider.notifier);
+      await notifier.loaded;
+      expect(container.read(balanceProvider), isEmpty);
+
+      // Back online: recording a repayment loads first, then saves both.
+      await notifier.addRepayment(repayment(amount: 20000), expenses: expenses);
+      expect(storage.loadCalls, 2);
+      expect(storage.saved!.map((r) => r.id), ['remote-1', 'payment-1']);
+      expect(container.read(balanceProvider).length, 2);
+    });
+
+    test('never saves while still offline, then saves when back', () async {
+      final storage = _FlakyRepaymentStorage(failingLoads: 2);
+      final container = ProviderContainer(
+        overrides: [repaymentStorageProvider.overrideWithValue(storage)],
+      );
+      addTearDown(container.dispose);
+      final notifier = container.read(balanceProvider.notifier);
+
+      await notifier.addRepayment(repayment(), expenses: expenses);
+      expect(storage.saved, isNull);
+      expect(container.read(balanceProvider).single.id, 'payment-1');
+
+      // Next change: the load works now, so the full list is saved.
+      await notifier.removeRepayment('payment-1');
+      expect(storage.loadCalls, 3);
+      expect(storage.saved, isEmpty);
+    });
+
     test('keeps damaged saved data instead of overwriting it', () async {
       SharedPreferences.setMockInitialValues({key: 'not json'});
       final container = ProviderContainer();
@@ -848,4 +886,30 @@ void main() {
     expect(colorOf('0 UZS'), Theme.of(context).colorScheme.onSurface);
     expect(colorOf('+150,000 UZS'), isNot(colorOf('-50,000 UZS')));
   });
+}
+
+/// Storage fake: the first [failingLoads] loads throw like a lost
+/// connection, later loads return [remote]. Remembers the last saved list.
+class _FlakyRepaymentStorage extends RepaymentStorageService {
+  int failingLoads;
+  final List<Repayment> remote;
+  int loadCalls = 0;
+  List<Repayment>? saved;
+
+  _FlakyRepaymentStorage({required this.failingLoads, this.remote = const []});
+
+  @override
+  Future<List<Repayment>> loadRepayments() async {
+    loadCalls++;
+    if (failingLoads > 0) {
+      failingLoads--;
+      throw Exception('No internet connection');
+    }
+    return remote;
+  }
+
+  @override
+  Future<void> saveRepayments(List<Repayment> repayments) async {
+    saved = List.of(repayments);
+  }
 }
