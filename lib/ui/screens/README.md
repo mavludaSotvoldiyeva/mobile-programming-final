@@ -1,6 +1,6 @@
 # Screens Directory (`lib/ui/screens/`)
 
-## 1. Responsibility
+## 1. Responsibility : 
 
 This directory contains the app's 36 screens for authentication, group and roommate management, shared UZS expense tracking, debt settlement, currency tools, expense templates, AI assistance, and shopping checklists. The router and screens coordinate presentation with Riverpod state and callbacks.
 
